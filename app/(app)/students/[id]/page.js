@@ -13,11 +13,12 @@ export default async function StudentProfile({ params, searchParams }) {
   const { data: ss } = await supabase.from("student_subjects").select("subjects(id,name)").eq("student_id", params.id);
   const subjects = (ss || []).map((x) => x.subjects).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   const ids = subjects.map((x) => x.id);
-  const [{ data: topics }, { data: records }, { data: prog }, { data: obs }] = await Promise.all([
+  const [{ data: topics }, { data: records }, { data: prog }, { data: obs }, { data: wsheets }] = await Promise.all([
     ids.length ? supabase.from("topics").select("id,subject_id,name,sequence").eq("class_id", s.class_id).in("subject_id", ids).order("sequence") : { data: [] },
     supabase.from("daily_learning_records").select("*").eq("student_id", params.id).order("record_date", { ascending: false }).order("created_at", { ascending: false }).limit(200),
     supabase.from("student_topic_progress").select("topic_id,status").eq("student_id", params.id),
     supabase.from("teacher_observations").select("*, subjects(name)").eq("student_id", params.id).order("created_at", { ascending: false }).limit(10),
+    supabase.from("worksheets").select("id,subject_id,title,worksheet_date").eq("student_id", params.id).neq("status", "draft").order("created_at", { ascending: false }).limit(50),
   ]);
   const progress = Object.fromEntries((prog || []).map((p) => [p.topic_id, p]));
   const today = { today: todayIST(), sixAgo: daysAgoIST(5) };
@@ -40,7 +41,8 @@ export default async function StudentProfile({ params, searchParams }) {
       {subjects.map((sub) => (
         <SubjectCard key={sub.id} studentId={s.id} subject={sub} today={today} progress={progress}
           topics={(topics || []).filter((t) => t.subject_id === sub.id)}
-          records={(records || []).filter((r) => r.subject_id === sub.id)} />
+          records={(records || []).filter((r) => r.subject_id === sub.id)}
+          lastWorksheet={(wsheets || []).find((w) => w.subject_id === sub.id)} />
       ))}
 
       <div className="card">

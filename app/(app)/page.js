@@ -9,7 +9,7 @@ export default async function Dashboard({ searchParams }) {
   const [{ data: students }, { data: classes }, ws, rev, ready, pend] = await Promise.all([
     supabase.from("students").select("id,name,class_id,schools(name)").eq("active", true).order("name"),
     supabase.from("classes").select("*").order("sort_order"),
-    supabase.from("worksheets").select("id", { count: "exact", head: true }).eq("worksheet_date", today),
+    supabase.from("worksheets").select("id", { count: "exact", head: true }).eq("worksheet_date", today).neq("status", "draft"),
     supabase.from("student_topic_progress").select("student_id").in("status", ["needs_practice", "not_learned"]),
     supabase.from("student_topic_progress").select("student_id").eq("status", "learned"),
     supabase.from("daily_learning_records").select("id", { count: "exact", head: true }).in("status", ["assigned", "completed"]),

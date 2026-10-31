@@ -52,9 +52,26 @@ export async function recordLearning(studentId, subjectId, formData) {
 
 export async function deleteRecord(studentId, recordId) {
   const supabase = createClient();
-  await supabase.from("daily_learning_records").delete().eq("id", recordId);
-  revalidatePath(`/students/${studentId}`);
-  redirect(`/students/${studentId}`);
+  const back = `/students/${studentId}`;
+  const { data: rec } = await supabase.from("daily_learning_records").select("topic_id").eq("id", recordId).maybeSingle();
+  const { error } = await supabase.from("daily_learning_records").delete().eq("id", recordId);
+  if (error) redirect(back + "?error=" + encodeURIComponent(error.message));
+  if (rec?.topic_id) {
+    // Recompute this topic's progress from the records that remain.
+    const { data: left } = await supabase.from("daily_learning_records").select("status,record_date")
+      .eq("student_id", studentId).eq("topic_id", rec.topic_id).in("status", ASSESSED)
+      .order("record_date", { ascending: false }).order("created_at", { ascending: false });
+    if (!left || left.length === 0) {
+      await supabase.from("student_topic_progress").delete().eq("student_id", studentId).eq("topic_id", rec.topic_id);
+    } else {
+      await supabase.from("student_topic_progress").upsert({
+        student_id: studentId, topic_id: rec.topic_id, status: left[0].status, attempts: left.length,
+        last_assessed: left[0].record_date, updated_at: new Date().toISOString(),
+      }, { onConflict: "student_id,topic_id" });
+    }
+  }
+  revalidatePath(back); revalidatePath("/");
+  redirect(back);
 }
 
 export async function addObservation(studentId, formData) {

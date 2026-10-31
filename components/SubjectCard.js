@@ -5,7 +5,8 @@ const Pill = ({ status }) => (
   <span className="tag" style={{ background: "#0000", border: `1px solid ${STATUS_COLOR[status]}`, color: STATUS_COLOR[status] }}>{STATUS_LABEL[status]}</span>
 );
 
-export default function SubjectCard({ studentId, subject, topics, progress, records, today }) {
+import Link from "next/link";
+export default function SubjectCard({ studentId, subject, topics, progress, records, today, lastWorksheet }) {
   const tname = (id) => topics.find((t) => t.id === id)?.name || "—";
   const last = records[0];
   const rec = recommend(topics, progress, last);
@@ -23,6 +24,11 @@ export default function SubjectCard({ studentId, subject, topics, progress, reco
           </p>
           {last?.teacher_assessment && <p className="muted" style={{ margin: "0 0 4px" }}>Note: {last.teacher_assessment}</p>}
           <p style={{ margin: "0 0 8px" }}>Recommended next: <b>{rec?.name}</b></p>
+
+          <p className="muted" style={{ margin: "0 0 8px" }}>
+            Previous worksheet: {lastWorksheet ? <Link href={`/worksheets/${lastWorksheet.id}`}>{lastWorksheet.title} · {lastWorksheet.worksheet_date}</Link> : "None yet"}
+          </p>
+          <Link className="btn" href={`/students/${studentId}/worksheet/${subject.id}`} style={{ marginBottom: 12 }}>Generate worksheet</Link>
 
           <form action={recordLearning.bind(null, studentId, subject.id)}>
             <div className="row">
