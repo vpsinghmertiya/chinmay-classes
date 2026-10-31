@@ -1,0 +1,17 @@
+import Link from "next/link";
+import { logout } from "@/app/login/actions";
+export default function AppLayout({ children }) {
+  return (
+    <>
+      <header className="top">
+        <b>CHINMAY CLASSES</b>
+        <nav>
+          <Link href="/">Dashboard</Link>
+          <Link href="/students">Students</Link>
+          <form action={logout} style={{ display: "inline" }}><button>Logout</button></form>
+        </nav>
+      </header>
+      <main>{children}</main>
+    </>
+  );
+}

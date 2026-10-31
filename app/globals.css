@@ -1,0 +1,20 @@
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1d2433;--mute:#667085;--brand:#1f4fd8;--ok:#12805c;--warn:#b54708;--bad:#b42318;--line:#e4e7ec}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--brand);text-decoration:none}
+header.top{background:var(--brand);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header.top b{letter-spacing:.06em}header.top nav a{color:#fff;margin-left:14px;font-size:14px}
+header.top button{background:transparent;border:1px solid #fff8;color:#fff;border-radius:6px;padding:4px 10px;margin-left:12px}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stat b{display:block;font-size:26px}.stat span{color:var(--mute);font-size:13px}
+h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px;margin:0 0 8px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #cfd4dc;border-radius:8px;font-size:16px;background:#fff}
+.btn{display:inline-block;background:var(--brand);color:#fff;border:0;border-radius:8px;padding:11px 16px;font-size:15px;cursor:pointer}
+.btn.sec{background:#fff;color:var(--brand);border:1px solid var(--brand)}.btn.danger{background:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:130px}
+.list a.item{display:flex;justify-content:space-between;padding:12px 4px;border-bottom:1px solid var(--line);color:var(--ink)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#eef2ff;color:var(--brand);margin-right:4px}
+.err{background:#fef3f2;color:var(--bad);padding:10px;border-radius:8px;margin-bottom:10px}
+.muted{color:var(--mute);font-size:14px}.checks label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px}.checks input{width:auto}
