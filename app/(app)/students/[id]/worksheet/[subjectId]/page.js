@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { recommend, STATUS_LABEL } from "@/lib/progression";
 import { defaultMode, defaultCount, baseDifficulty } from "@/lib/worksheet";
 import { generateWorksheet } from "../actions";
+import SubmitButton from "@/components/SubmitButton";
 
 export const maxDuration = 60;
 
@@ -53,7 +54,7 @@ export default async function WorksheetSetup({ params, searchParams }) {
           </div>
           <label>Extra instruction for the AI (optional)</label>
           <input name="teacher_note" placeholder="e.g. include more picture questions" />
-          <div style={{ marginTop: 14 }}><button className="btn" disabled={!hasKey}>Generate worksheet (takes ~20 seconds)</button></div>
+          <div style={{ marginTop: 14 }}><SubmitButton disabled={!hasKey} pendingText="Generating… can take up to a minute, please wait">Generate worksheet</SubmitButton></div>
         </form>
       )}
     </div>

@@ -35,10 +35,12 @@ async function generate(supabase, studentId, subjectId, f) {
   const previousKeys = prevContent.map(questionKey);
 
   let result, lastErrors = [];
+  const t0 = Date.now();
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0 && Date.now() - t0 > 25000) break; // stay inside the 60s server limit
     const extra = lastErrors.length ? `\n\nYour previous answer had problems, fix them:\n${lastErrors.slice(0, 8).join("\n")}` : "";
     let parsed;
-    try { parsed = parseJson(await askGemini(buildPrompt(ctx) + extra)); }
+    try { parsed = parseJson(await askGemini(buildPrompt(ctx) + extra, attempt === 0 ? 45000 : 55000 - (Date.now() - t0))); }
     catch (e) { if (e instanceof SyntaxError) { lastErrors = ["Output was not valid JSON"]; continue; } throw e; }
     const v = validateQuestions(parsed, { count: f.count, previousKeys });
     if (!v.errors.length) { result = { questions: v.questions, note: typeof parsed.teaching_note === "string" ? parsed.teaching_note.trim() || null : null }; break; }
