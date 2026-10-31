@@ -18,13 +18,23 @@ Known errors: none observed (untested).
 ## Next step
 After Phase 2 is tested: Phase 3 AI worksheet generation (needs GEMINI_API_KEY server-side, Gemini model choice, JSON validation of questions).
 
-## Phase 3: CODE WRITTEN, only the question validator unit-tested (7/10 sample questions kept, bad ones rejected). Gemini call, pages and DB writes NOT tested.
+## Phase 3: CODE WRITTEN; Gemini returned 503 (busy) during teacher's test, so generation is NOT yet confirmed. Only the question validator unit-tested (7/10 sample questions kept, bad ones rejected). Gemini call, pages and DB writes NOT tested.
 - supabase/migrations/003_worksheet_fields.sql (run in Supabase): worksheets.mode, difficulty, teaching_note, teacher_note
 - lib/gemini.js (server-only REST call, 28s timeout, 1 retry), lib/worksheet.js (prompt, 7 question types, validation, duplicate check vs earlier questions)
 - /students/[id]/worksheet/[subjectId]: setup page (topic, mode new/practice/simple, difficulty, count, extra instruction)
 - /worksheets/[id]: preview with CHINMAY CLASSES header, answers shown, remove question, Approve & assign (creates 'assigned' learning record, saves AI questions to question_bank), Discard
 - Subject cards now show previous worksheet + Generate worksheet button
-- Env needed: GEMINI_API_KEY (server only, Vercel), optional GEMINI_MODEL (default gemini-2.5-flash)
+- Env needed: GEMINI_API_KEY (server only, Vercel), optional GEMINI_MODEL (default gemini-3.8-flash)
 - Not built yet (Phase 4): PDF, print, download, storage upload. Emoji pictures need a PDF-safe approach (embed emoji images/fonts).
 ## Next step
 Teacher adds GEMINI_API_KEY in Vercel, runs 003 SQL, uploads app/ components/ lib/ supabase/ PROJECT_STATUS.md, tests generation. Then Phase 4.
+
+## Phase 4: CODE WRITTEN, only pagination logic unit-tested (5/8/10/15 questions all included, none over page budget). PDF rendering, upload, buttons NOT tested.
+- Approach: PDFs are made in the teacher's browser (html2canvas + jsPDF) from A4 page divs, so Hindi and emoji render with the device's fonts. Text inside the PDF is an image (not selectable); quality scale 2.
+- New deps in package.json: html2canvas, jspdf (package.json must be re-uploaded). No new SQL.
+- components/PdfSheet.js (A4 layout: CHINMAY CLASSES header on every page, title, student/class/subject/date/topic, instructions, page x of y, answer-key version), components/WorksheetPdfTools.js (View/Print, Download PDF, Download answer key, Approve & assign saves both PDFs to Storage bucket 'pdfs' as <student_id>/<worksheet_id>-worksheet.pdf and -answer-key.pdf, Save PDF to history, Open saved), lib/pdfLayout.js, lib/supabase/client.js
+- worksheets/actions.js: approveWithPdf, savePdfPaths replace old approveWorksheet
+- Weekly tests (Phase 5) should reuse PdfSheet with title "Weekly Assessment Test"
+- Risk: jspdf/html2canvas build warnings on Vercel; check build log.
+## Next step
+Teacher: generate one worksheet when Gemini is not busy (or change GEMINI_MODEL), test PDF buttons. Then Phase 5.

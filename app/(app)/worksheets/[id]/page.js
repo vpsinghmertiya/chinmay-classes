@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import QuestionView from "@/components/QuestionView";
-import { removeQuestion, discardWorksheet, approveWorksheet } from "../actions";
+import { removeQuestion, discardWorksheet } from "../actions";
+import WorksheetPdfTools from "@/components/WorksheetPdfTools";
 
 export default async function WorksheetPage({ params, searchParams }) {
   const supabase = createClient();
@@ -14,7 +15,6 @@ export default async function WorksheetPage({ params, searchParams }) {
   return (
     <>
       {searchParams?.error && <div className="err">{searchParams.error}</div>}
-      {searchParams?.approved && <div className="card" style={{ background: "#ecfdf3" }}>Worksheet approved and added to {w.students?.name}'s learning record. PDF download arrives in Phase 4.</div>}
       <div className="card">
         <p style={{ textAlign: "center", margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: ".08em" }}>CHINMAY CLASSES</p>
         <p style={{ textAlign: "center", margin: "2px 0 12px" }}>{w.title}</p>
@@ -31,11 +31,12 @@ export default async function WorksheetPage({ params, searchParams }) {
           </div>
         ))}
       </div>
+      <WorksheetPdfTools
+        w={{ id: w.id, student_id: w.student_id, status: w.status, pdf_path: w.pdf_path, answer_key_path: w.answer_key_path }}
+        meta={{ title: w.title, studentName: w.students?.name || "", className: w.students?.classes?.name || "", subjectName: w.subjects?.name || "", date: w.worksheet_date, topicName: w.topics?.name || "", note: w.teaching_note }}
+        questions={(qs || []).map((q) => q.content)} />
       {draft ? (
-        <div className="row">
-          <form action={approveWorksheet.bind(null, w.id)}><button className="btn" style={{ width: "100%" }}>Approve &amp; assign</button></form>
-          <form action={discardWorksheet.bind(null, w.id)}><button className="btn danger" style={{ width: "100%" }}>Discard</button></form>
-        </div>
+        <form action={discardWorksheet.bind(null, w.id)}><button className="btn danger" style={{ width: "100%" }}>Discard this draft</button></form>
       ) : <p><Link href={`/students/${w.student_id}`}>← Back to student</Link></p>}
     </>
   );
