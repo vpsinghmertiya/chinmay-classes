@@ -1,25 +1,19 @@
 # PROJECT_STATUS — CHINMAY CLASSES
 
-## Phase 1: CODE WRITTEN, NOT YET TESTED (not complete)
-The build sandbox had no network, so `npm install` / `next build` / login / CRUD have NOT been run.
+## Phase 1: Deployed on Vercel; login page loads. Student CRUD/filters NOT yet confirmed by teacher. Do not mark complete until confirmed.
 
-### Written
-- Full SQL schema (all 14 tables, indexes, RLS for authenticated only, classes/subjects seed, private `pdfs` bucket): supabase/migrations/001_init.sql
-- Supabase SSR auth, middleware route protection, login/logout
-- Dashboard (counts, class-wise list, name search), students list with filters, add/edit/delete, student profile
-- Plain JavaScript, Next.js 14 App Router
+## Phase 2: CODE WRITTEN, NOT TESTED (not complete)
+Written:
+- supabase/migrations/002_seed_topics.sql (starter topics: Nursery/Prep English, Maths, Mental Ability; Hindi Nursery–Class 2; the Hindi class split is my arrangement of the teacher's list, editable on Topics page)
+- Topics page (/topics): list/add/delete topics per class+subject
+- Student profile: one card per subject with last taught topic, status, recommended next topic, record form (topic, 6 statuses, questions done/total, date, note, next-topic override), 6-day history, per-topic progress, teacher observations
+- Rules (lib/progression.js, learning-actions.js): advances only when status = Learned (or teacher override); Needs practice / Not learned repeat same topic; assigned/completed/checked never mark mastery
+- Dashboard now uses IST dates; "Pending work" = records assigned/completed
+- Deleting a record does NOT revert student_topic_progress (known limitation)
 
-### Pending to finish Phase 1
-1. `npm install`, `npm run build`, fix any errors
-2. Run migration in Supabase, create teacher user
-3. Test: login, logout, add/edit/delete student, filters, dashboard on a phone
-4. Only then mark Phase 1 complete
+Pending: run 002 SQL in Supabase; upload changed files (app/, components/, lib/, supabase/, PROJECT_STATUS.md); test on Vercel.
+Env: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY (set).
+Known errors: none observed (untested).
 
-### Environment
-Needs NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.
-
-### Known errors
-None observed (untested).
-
-### Exact next step
-Test Phase 1 as above. Then Phase 2: student profile subject cards, topic seed data (Nursery/Prep English, Maths, Mental Ability, Hindi), learning status buttons, six-day history, topic progress.
+## Next step
+After Phase 2 is tested: Phase 3 AI worksheet generation (needs GEMINI_API_KEY server-side, Gemini model choice, JSON validation of questions).

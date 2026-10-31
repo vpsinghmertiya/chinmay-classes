@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { todayIST, isSundayIST } from "@/lib/dates";
 
 export default async function Dashboard({ searchParams }) {
   const supabase = createClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
   const q = (searchParams?.q || "").trim();
   const [{ data: students }, { data: classes }, ws, rev, ready, pend] = await Promise.all([
     supabase.from("students").select("id,name,class_id,schools(name)").eq("active", true).order("name"),
@@ -11,13 +12,13 @@ export default async function Dashboard({ searchParams }) {
     supabase.from("worksheets").select("id", { count: "exact", head: true }).eq("worksheet_date", today),
     supabase.from("student_topic_progress").select("student_id").in("status", ["needs_practice", "not_learned"]),
     supabase.from("student_topic_progress").select("student_id").eq("status", "learned"),
-    supabase.from("worksheets").select("id", { count: "exact", head: true }).eq("status", "assigned"),
+    supabase.from("daily_learning_records").select("id", { count: "exact", head: true }).in("status", ["assigned", "completed"]),
   ]);
   const all = students || [];
   const shown = q ? all.filter((s) => s.name.toLowerCase().includes(q.toLowerCase())) : all;
   const uniq = (r) => new Set((r.data || []).map((x) => x.student_id)).size;
   const byClass = (classes || []).map((c) => ({ ...c, list: shown.filter((s) => s.class_id === c.id) })).filter((c) => c.list.length);
-  const isSunday = new Date().getDay() === 0;
+  const isSunday = isSundayIST();
   return (
     <>
       <h1>Dashboard</h1>
