@@ -21,6 +21,7 @@ function parse(formData) {
     joining_date: formData.get("joining_date") || undefined,
     learning_level: String(formData.get("learning_level") || "Beginner"),
     notes: String(formData.get("notes") || "").trim() || null,
+    monthly_fee: Math.max(0, Number(formData.get("monthly_fee")) || 0),
     subjects: formData.getAll("subjects").map(String),
   };
 }
@@ -41,7 +42,7 @@ export async function createStudent(formData) {
   let id;
   try {
     const school_id = await resolveSchool(supabase, f.school);
-    const row = { name: f.name, class_id: f.class_id, school_id, learning_level: f.learning_level, notes: f.notes };
+    const row = { name: f.name, class_id: f.class_id, school_id, learning_level: f.learning_level, notes: f.notes, monthly_fee: f.monthly_fee };
     if (f.joining_date) row.joining_date = f.joining_date;
     const { data, error } = await supabase.from("students").insert(row).select("id").single();
     if (error) throw new Error(error.message);
@@ -59,7 +60,7 @@ export async function updateStudent(id, formData) {
   const f = parse(formData);
   try {
     const school_id = await resolveSchool(supabase, f.school);
-    const row = { name: f.name, class_id: f.class_id, school_id, learning_level: f.learning_level, notes: f.notes };
+    const row = { name: f.name, class_id: f.class_id, school_id, learning_level: f.learning_level, notes: f.notes, monthly_fee: f.monthly_fee };
     if (f.joining_date) row.joining_date = f.joining_date;
     const { error } = await supabase.from("students").update(row).eq("id", id);
     if (error) throw new Error(error.message);

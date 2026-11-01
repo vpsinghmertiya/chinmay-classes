@@ -5,6 +5,7 @@ import { deleteStudent } from "../actions";
 import { addObservation } from "./learning-actions";
 import SubjectCard from "@/components/SubjectCard";
 import { todayIST, daysAgoIST } from "@/lib/dates";
+import { monthStatus, lastMonths, nextMonthStart, FEE_LABEL, FEE_COLOR, rupee, monthName } from "@/lib/fees";
 
 export default async function StudentProfile({ params, searchParams }) {
   const supabase = createClient();
@@ -22,6 +23,13 @@ export default async function StudentProfile({ params, searchParams }) {
   ]);
   const progress = Object.fromEntries((prog || []).map((p) => [p.topic_id, p]));
   const today = { today: todayIST(), sixAgo: daysAgoIST(5) };
+  const curM = today.today.slice(0, 7);
+  const [{ data: attM }, { data: pays }] = await Promise.all([
+    supabase.from("attendance").select("status").eq("student_id", params.id).gte("attendance_date", curM + "-01").lt("attendance_date", nextMonthStart(curM)),
+    supabase.from("fee_payments").select("*").eq("student_id", params.id).order("paid_on", { ascending: false }).limit(36),
+  ]);
+  const cnt = (st) => (attM || []).filter((a) => a.status === st).length;
+  const months = lastMonths(curM, 6).map((m) => ({ m, ...monthStatus(s, pays || [], m) })).filter((r) => r.status !== "not_started");
   return (
     <>
       <div className="card">
@@ -44,6 +52,20 @@ export default async function StudentProfile({ params, searchParams }) {
           records={(records || []).filter((r) => r.subject_id === sub.id)}
           lastWorksheet={(wsheets || []).find((w) => w.subject_id === sub.id)} />
       ))}
+
+      <div className="card">
+        <h2>Attendance this month</h2>
+        <p>Present {cnt("present")} · Late {cnt("late")} · Absent {cnt("absent")}</p>
+        <h2 style={{ marginTop: 14 }}>Fees (monthly {rupee(s.monthly_fee || 0)})</h2>
+        {months.length === 0 && <p className="muted">No fee months yet.</p>}
+        {months.map((r) => (
+          <div key={r.m} style={{ display: "flex", justifyContent: "space-between", padding: "4px 0" }}>
+            <span>{monthName(r.m)}</span>
+            <span style={{ color: FEE_COLOR[r.status] }}>{FEE_LABEL[r.status]}{r.paid > 0 ? ` · ${rupee(r.paid)}` : ""}</span>
+          </div>
+        ))}
+        <p><Link href="/fees">Open Fees page</Link> · <Link href="/attendance">Open Attendance page</Link></p>
+      </div>
 
       <div className="card">
         <h2>Teacher's observations</h2>

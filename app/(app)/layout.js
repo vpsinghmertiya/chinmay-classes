@@ -9,6 +9,8 @@ export default function AppLayout({ children }) {
           <Link href="/">Dashboard</Link>
           <Link href="/students">Students</Link>
           <Link href="/topics">Topics</Link>
+          <Link href="/attendance">Attendance</Link>
+          <Link href="/fees">Fees</Link>
           <form action={logout} style={{ display: "inline" }}><button>Logout</button></form>
         </nav>
       </header>

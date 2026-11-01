@@ -18,6 +18,8 @@ export default function StudentForm({ action, classes, subjects, student, select
       </div>
       <label>School name</label>
       <input name="school" defaultValue={schoolName} />
+      <label>Monthly fee (₹)</label>
+      <input name="monthly_fee" type="number" min="0" step="any" defaultValue={student?.monthly_fee ?? 0} />
       <label>Joining date</label>
       <input name="joining_date" type="date" defaultValue={student?.joining_date || new Date().toISOString().slice(0, 10)} />
       <label>Subjects</label>

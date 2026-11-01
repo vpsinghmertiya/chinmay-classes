@@ -20,7 +20,7 @@ After Phase 2 is tested: Phase 3 AI worksheet generation (needs GEMINI_API_KEY s
 
 ## Phase 3: CODE WRITTEN; Gemini returned 503 (busy) during teacher's test, so generation is NOT yet confirmed. Only the question validator unit-tested (7/10 sample questions kept, bad ones rejected). Gemini call, pages and DB writes NOT tested.
 - supabase/migrations/003_worksheet_fields.sql (run in Supabase): worksheets.mode, difficulty, teaching_note, teacher_note
-- lib/gemini.js (server-only REST call, 28s timeout, 1 retry), lib/worksheet.js (prompt, 7 question types, validation, duplicate check vs earlier questions)
+- lib/gemini.js (server-only REST call, 45s timeout, on 429/5xx tries GEMINI_FALLBACK_MODEL (default gemini-3.5-flash-lite) then main again), lib/worksheet.js (prompt, 7 question types, validation, duplicate check vs earlier questions)
 - /students/[id]/worksheet/[subjectId]: setup page (topic, mode new/practice/simple, difficulty, count, extra instruction)
 - /worksheets/[id]: preview with CHINMAY CLASSES header, answers shown, remove question, Approve & assign (creates 'assigned' learning record, saves AI questions to question_bank), Discard
 - Subject cards now show previous worksheet + Generate worksheet button
@@ -38,3 +38,12 @@ Teacher adds GEMINI_API_KEY in Vercel, runs 003 SQL, uploads app/ components/ li
 - Risk: jspdf/html2canvas build warnings on Vercel; check build log.
 ## Next step
 Teacher: generate one worksheet when Gemini is not busy (or change GEMINI_MODEL), test PDF buttons. Then Phase 5.
+Phase 3\/4 NOTE: teacher reports a worksheet+PDF generated successfully twice; later 503 (Google busy). Approve\/save PDF flow still to be confirmed. Phase 7 (attendance + monthly per-student fees, no sibling discount) planned after Phases 5-6.
+
+## Phase 7 (attendance + fees): CODE WRITTEN, only fee/month logic unit-tested (paid/part/unpaid/not-started/no-fee, month rollover all correct). Pages and DB writes NOT tested.
+- supabase/migrations/004_attendance_fees.sql: students.monthly_fee, attendance, fee_payments (+RLS). MUST be run BEFORE uploading code (student create/edit now writes monthly_fee).
+- /attendance (date + class filter, Present/Absent/Late per student, upsert), /fees (month picker, per-student paid/part/unpaid, add/delete payments, totals), monthly fee field on student form, student profile attendance + last 6 months fee status, dashboard cards Absent today / Fees pending
+- Rules from teacher: fees monthly, per student, no sibling discount. Fee amount is one current figure (changing it changes how past months are judged; history of fee changes not stored).
+- Phases 5 (weekly tests) and 6 (reports) postponed: 5 needs AI+PDF; AI (Gemini) still times out/503 intermittently.
+## Next step
+Teacher runs 004 SQL, uploads app/ components/ lib/ supabase/ PROJECT_STATUS.md, tests attendance + fees. Then Phase 6 (reports, no AI needed), then Phase 5 once AI is stable.
