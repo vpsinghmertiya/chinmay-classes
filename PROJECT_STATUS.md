@@ -40,10 +40,19 @@ Teacher adds GEMINI_API_KEY in Vercel, runs 003 SQL, uploads app/ components/ li
 Teacher: generate one worksheet when Gemini is not busy (or change GEMINI_MODEL), test PDF buttons. Then Phase 5.
 Phase 3\/4 NOTE: teacher reports a worksheet+PDF generated successfully twice; later 503 (Google busy). Approve\/save PDF flow still to be confirmed. Phase 7 (attendance + monthly per-student fees, no sibling discount) planned after Phases 5-6.
 
-## Phase 7 (attendance + fees): CODE WRITTEN, only fee/month logic unit-tested (paid/part/unpaid/not-started/no-fee, month rollover all correct). Pages and DB writes NOT tested.
+## Phase 7 (attendance + fees): COMPLETE (teacher tested; RLS policy fix applied in Supabase). Earlier note: only fee/month logic unit-tested (paid/part/unpaid/not-started/no-fee, month rollover all correct). Pages and DB writes NOT tested.
 - supabase/migrations/004_attendance_fees.sql: students.monthly_fee, attendance, fee_payments (+RLS). MUST be run BEFORE uploading code (student create/edit now writes monthly_fee).
 - /attendance (date + class filter, Present/Absent/Late per student, upsert), /fees (month picker, per-student paid/part/unpaid, add/delete payments, totals), monthly fee field on student form, student profile attendance + last 6 months fee status, dashboard cards Absent today / Fees pending
 - Rules from teacher: fees monthly, per student, no sibling discount. Fee amount is one current figure (changing it changes how past months are judged; history of fee changes not stored).
 - Phases 5 (weekly tests) and 6 (reports) postponed: 5 needs AI+PDF; AI (Gemini) still times out/503 intermittently.
 ## Next step
 Teacher runs 004 SQL, uploads app/ components/ lib/ supabase/ PROJECT_STATUS.md, tests attendance + fees. Then Phase 6 (reports, no AI needed), then Phase 5 once AI is stable.
+
+## Phase 6 (reports, charts, Classes 1-10 tools): CODE WRITTEN, only weekly-count and breakdown logic unit-tested. Pages NOT tested.
+- /students/[id]/report: branded printable report (summary numbers, subject-wise stacked bars, mastered per week chart, weekly test % chart (empty until Phase 5), mastered list, revision list, recommended next targets, Print / Save as PDF via browser print)
+- /reports: progress overview of all students with per-subject bars, class filter
+- Topics page: "Add many topics at once" (one per line) for Classes 3-10 setup
+- supabase/migrations/005_seed_class1_2.sql: starter English/Maths/Mental Ability topics for Class 1 and 2 (editable). Classes 3-10 NOT seeded: teacher adds via bulk box.
+- Charts are plain CSS bars (no chart library). No new npm packages.
+## Next step
+Teacher runs 005 SQL (optional), uploads app/ components/ lib/ supabase/ PROJECT_STATUS.md, tests reports. Then Phase 5 (weekly tests) once Gemini is stable or after choosing another AI approach.

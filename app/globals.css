@@ -18,3 +18,5 @@ input,select,textarea{width:100%;padding:11px;border:1px solid #cfd4dc;border-ra
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#eef2ff;color:var(--brand);margin-right:4px}
 .err{background:#fef3f2;color:var(--bad);padding:10px;border-radius:8px;margin-bottom:10px}
 .muted{color:var(--mute);font-size:14px}.checks label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px}.checks input{width:auto}
+
+@media print{header.top,.noprint{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:1px solid #ccc;break-inside:avoid}}

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { addTopic, deleteTopic } from "./actions";
+import { addTopicsBulk } from "./actions-bulk";
 
 export default async function Topics({ searchParams }) {
   const supabase = createClient();
@@ -38,6 +39,13 @@ export default async function Topics({ searchParams }) {
         <label>Chapter (optional)</label><input name="chapter" />
         <label>Learning objective (optional)</label><input name="objective" />
         <div style={{ marginTop: 12 }}><button className="btn">Add topic</button></div>
+      </form>
+      <form className="card" action={addTopicsBulk}>
+        <h2>Add many topics at once</h2>
+        <p className="muted">One topic per line, in teaching order. Use this to set up Classes 1–10.</p>
+        <input type="hidden" name="class_id" value={cls} /><input type="hidden" name="subject_id" value={sub} />
+        <textarea name="names" rows={6} placeholder={"Topic one\nTopic two\nTopic three"} />
+        <div style={{ marginTop: 12 }}><button className="btn sec">Add all</button></div>
       </form>
     </>
   );

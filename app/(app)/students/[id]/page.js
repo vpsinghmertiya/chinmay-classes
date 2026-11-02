@@ -41,6 +41,7 @@ export default async function StudentProfile({ params, searchParams }) {
         {s.notes && <p className="muted">Notes: {s.notes}</p>}
         <div className="row">
           <Link className="btn sec" href={`/students/${s.id}/edit`} style={{ textAlign: "center" }}>Edit</Link>
+          <Link className="btn" href={`/students/${s.id}/report`} style={{ textAlign: "center" }}>Progress report</Link>
           <form action={deleteStudent.bind(null, s.id)}><button className="btn danger" style={{ width: "100%" }}>Delete student</button></form>
         </div>
       </div>
