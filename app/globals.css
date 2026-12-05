@@ -20,3 +20,16 @@ input,select,textarea{width:100%;padding:11px;border:1px solid #cfd4dc;border-ra
 .muted{color:var(--mute);font-size:14px}.checks label{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:16px}.checks input{width:auto}
 
 @media print{header.top,.noprint{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{border:1px solid #ccc;break-inside:avoid}}
+
+/* ---- Mobile ---- */
+@media (max-width: 640px){
+  header.top{flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px}
+  header.top b{text-align:center;font-size:15px}
+  header.top nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+  header.top nav a{margin-left:0;font-size:13px;padding:6px 10px;background:#ffffff1a;border-radius:8px}
+  header.top form{display:inline;margin-left:0}
+  main{padding:10px}
+  .row>*{min-width:100%}
+  .grid{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:19px}
+}
