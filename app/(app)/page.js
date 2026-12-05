@@ -33,7 +33,7 @@ export default async function Dashboard({ searchParams }) {
         <div className="card stat"><b>{uniq(rev)}</b><span>Need revision</span></div>
         <div className="card stat"><b>{uniq(ready)}</b><span>Have mastered topics</span></div>
         <div className="card stat"><b>{pend.count ?? 0}</b><span>Pending work</span></div>
-        <div className="card stat"><b>{isSunday ? "Test day" : "—"}</b><span>Weekly test</span></div>
+        <Link className="card stat" href="/tests"><b>{isSunday ? "Test day" : "—"}</b><span>Weekly test</span></Link>
         <div className="card stat"><b>{absent.count ?? 0}</b><span>Absent today</span></div>
         <div className="card stat"><b>{feesPending}</b><span>Fees pending this month</span></div>
       </div>

@@ -63,7 +63,7 @@ export default async function Report({ params }) {
         <h2>New topics mastered per week (last 8 weeks)</h2>
         <BarChart data={weeklyTopicCounts(records || [], "learned", 8, today)} color="#12805c" />
         <h2 style={{ marginTop: 16 }}>Weekly test marks (%)</h2>
-        {testBars.length ? <BarChart data={testBars} unit="%" max={100} /> : <p className="muted">No weekly test marks recorded yet.</p>}
+        {testBars.length ? <BarChart data={testBars} unit="%" max={100} /> : <p className="muted">No weekly test marks recorded yet. <Link href="/tests" className="noprint">Generate a weekly test</Link></p>}
       </div>
       <div className="card">
         <h2>Topics mastered</h2>
