@@ -20,31 +20,30 @@ export async function generateGroupTest(formData) {
     supabase.from("subjects").select("*").order("name"),
   ]);
   if (!s) redirect(back + "?error=" + encodeURIComponent("Class not found"));
-  // Use first subj for default; allow override via formData
+  // Use subject_id if provided, otherwise first subject
   const subjectId = String(formData.get("subject_id") || subjList?.[0]?.id || "");
-  if (!subjectId) redirect(back + "?error=" + encodeURIComponent("Select a subject"));
-  const subject = subjList.find((sb) => sb.id === subjectId);
+  if (!subjectId) redirect(back + "?error=" + encodeURIComponent("Subject not found"));
+  const subject = subjList.find((sb) => String(sb.id) === subjectId);
   const topicIds = topicsRaw.map(String);
-  const [{ data: topics }, { data: bank }] = await Promise.all([
-    supabase.from("topics").select("id,name,learning_objective").in("id", topicIds),
-    supabase.from("question_bank").select("*").eq("approved", true).in("topic_id", topicIds),
-  ]);
+  const [{ data: topics }, { data: bank }] = await supabase.from("question_bank").select("*").eq("approved", true).in("topic_id", topicIds);
+  // Also fetch topics for display
+  const topicsCheck = (await supabase.from("topics").select("id,name").in("id", topicIds)).data;
+  if (!topicsCheck || !topicsCheck.length) redirect(back + "?error=" + encodeURIComponent("Topics not found"));
+
   const pool = (bank || []).filter((q) => q.content?.type);
   // If no approved bank questions, try AI
   if (!pool.length) {
-    const topicObj = topics?.[0];
-    const classData = { className: s.name, level: "Beginner", subjectName: subject?.name || "" };
+    const topicObj = topicsCheck[0];
     const ctx = {
       className: s.name, level: "Beginner", subjectName: subject?.name || "",
-      subjectLanguage: subject?.language || "English", topicName: topicObj?.name || "",
-      objective: topicObj?.learning_objective || "", mode: "practice", difficulty: 2, count,
+      subjectLanguage: subject?.language || "English", topicName: topicObj.name || "",
+      objective: topicObj.learning_objective || "", mode: "practice", difficulty: 2, count,
       mastered: [], revision: [], teacherNote: "", previous: [],
     };
     const aiRes = await askGemini(buildPrompt(ctx), 30000);
     const parsed = parseJson(aiRes);
     const v = validateQuestions(parsed, { count, previousKeys: [] });
     if (v.errors.length || !v.questions.length) redirect(back + "?error=" + encodeURIComponent("AI failed: " + v.errors.join("; ")));
-    // Create temp worksheet row
     const { data: w, error: we } = await supabase.from("worksheets").insert({
       student_id: null, subject_id: subjectId, topic_id: topicObj.id,
       kind: "weekly_test", title: `Group Test – ${s.name}`, worksheet_date: date,
@@ -79,13 +78,10 @@ export async function generateGroupTest(formData) {
 
 export async function downloadPdf(worksheetId) {
   const supabase = createClient();
-  const { data: w } = await supabase.from("worksheets")
-    .select("*, students(name), subjects(name), topics(name)")
-    .eq("id", worksheetId).single();
+  const { data: w } = await supabase.from("worksheets").select("*, students(name), subjects(name), topics(name)").eq("id", worksheetId).single();
   if (!w) return { error: "Worksheet not found" };
   const { data: qs } = await supabase.from("worksheet_questions").select("*").eq("worksheet_id", worksheetId).order("position");
   const questions = (qs || []).map((q) => q.content);
-  // Build HTML for PDF server-side (browser renders and converts)
   const html = buildPdfHtml({ ...w, questions, subjectName: w.subjects?.name || "", topicName: w.topics?.name || "" });
   const blob = await htmlToPdfBlob(html);
   return { html: html, questions, w };
@@ -118,6 +114,5 @@ function buildPdfHtml(w) {
 }
 
 async function htmlToPdfBlob(html) {
-  // This function is a placeholder — real PDF generation happens client-side via WorksheetPdfTools
   return null;
 }

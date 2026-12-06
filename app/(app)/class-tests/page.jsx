@@ -3,7 +3,6 @@ import { todayIST } from "@/lib/dates";
 import Link from "next/link";
 import { generateGroupTest } from "./actions";
 import SubmitButton from "@/components/SubmitButton";
-import PdfSheet from "@/components/PdfSheet";
 
 export default async function ClassTests({ searchParams }) {
   const supabase = createClient();
