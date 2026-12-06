@@ -6,7 +6,7 @@ import PdfSheet from "@/components/PdfSheet";
 import PrintButton from "@/components/PrintButton";
 import SubmitButton from "@/components/SubmitButton";
 import { paginate } from "@/lib/pdfLayout";
-import { saveGroupMarks, deleteGroupTest } from "../../actions";
+import { saveGroupMarks, deleteGroupTest } from "../actions";
 
 export default async function GroupTestPage({ params, searchParams }) {
   const supabase = createClient();
