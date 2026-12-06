@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { QuestionView } from "@/components/QuestionView";
+import QuestionView from "@/components/QuestionView";
 import PdfSheet from "@/components/PdfSheet";
 import PrintButton from "@/components/PrintButton";
 import SubmitButton from "@/components/SubmitButton";
