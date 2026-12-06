@@ -8,23 +8,19 @@ import PdfSheet from "@/components/PdfSheet";
 export default async function ClassTests({ searchParams }) {
   const supabase = createClient();
   const clsId = searchParams?.class || "";
-  const [{ data: classes }, { data: subjects }, { data: records }] =
-    await Promise.all([
-      supabase.from("classes").select("id,name").order("sort_order"),
-      supabase.from("subjects").select("*").order("name"),
-      supabase.from("daily_learning_records").select("student_id,topic_id,status,record_date").eq("status", "learned").gte("record_date", new Date(Date.now() - 30 * 864e5).toISOString().split("T")[0]),
-    ]);
-  // Topics learned recently (for test pool)
-  const topicIds = [...new Set((records || []).map((r) => r.topic_id).filter(Boolean))];
-  const [{ data: topics }] = await Promise.all([
-    topicIds.length ? supabase.from("topics").select("id,name,class_id,subject_id,sequence").in("id", topicIds) : { data: [] },
+  const subjectId = searchParams?.subject || "";
+  // 1. Load all dropdowns
+  const [{ data: classes }, { data: subjects }, { data: topics }] = await Promise.all([
+    supabase.from("classes").select("id,name").order("sort_order"),
+    supabase.from("subjects").select("*").order("name"),
+    supabase.from("topics").select("id,name,class_id,subject_id,sequence").order("name"),
   ]);
-  const subjectId = searchParams?.subject || (subjects?.[0]?.id || "");
-  // Filter topics: must match subject AND class (or all classes if no class selected)
-  const selectedTopics = topics
-    ? topics.filter((t) => t.subject_id === subjectId && (!clsId || t.class_id === Number(clsId))).sort((a, b) => a.sequence - b.sequence)
-    : [];
-  const back = `/class-tests?class=${clsId || ""}&subject=${subjectId}`;
+  // 2. Filter topics by subject (and optionally class)
+  const activeSubjectId = subjectId || (subjects?.[0]?.id || "");
+  const selectedTopics = (topics || [])
+    .filter((t) => t.subject_id === activeSubjectId && (!clsId || t.class_id === Number(clsId)))
+    .sort((a, b) => a.sequence - b.sequence);
+  const back = `/class-tests?class=${clsId || ""}&subject=${activeSubjectId}`;
   return (
     <>
       <h1>Class Tests</h1>
@@ -40,13 +36,15 @@ export default async function ClassTests({ searchParams }) {
               {(classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></div>
           <div><label>Subject</label>
-            <select name="subject" defaultValue={subjectId}>
+            <select name="subject" defaultValue={activeSubjectId}>
               {(subjects || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select></div>
           <div><button className="btn sec">Load topics</button></div>
         </form>
         {selectedTopics.length > 0 && (
           <form action={generateGroupTest} style={{ marginTop: 16 }}>
+            <input type="hidden" name="class_id" value={clsId || "0"} />
+            <input type="hidden" name="subject_id" value={activeSubjectId} />
             <div className="row">
               <div><label>Date</label><input type="date" name="date" defaultValue={todayIST()} /></div>
               <div><label>Questions</label><input type="number" name="count" min="5" max="20" defaultValue="10" /></div>
@@ -63,10 +61,10 @@ export default async function ClassTests({ searchParams }) {
             <div style={{ marginTop: 12 }}><SubmitButton>Generate PDF</SubmitButton></div>
           </form>
         )}
-        {(clsId || subjectId) && selectedTopics.length === 0 && (
-          <p className="muted">No topics found. Ensure students have recent learning records, or add some first.</p>
+        {(clsId || activeSubjectId) && selectedTopics.length === 0 && (
+          <p className="muted">No topics found for {classes?.find(c => c.id === Number(clsId))?.name || "selected"} class and {subjects?.find(s => s.id === activeSubjectId)?.name || "selected"} subject.</p>
         )}
-        {!clsId && !subjectId && <p className="muted">Select class and subject to generate test.</p>}
+        {!clsId && !activeSubjectId && <p className="muted">Select class and subject to generate test.</p>}
       </div>
       <div style={{ marginTop: 16 }}><Link className="btn" href="/">← Back to Dashboard</Link></div>
     </>
