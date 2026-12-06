@@ -7,19 +7,20 @@ export default async function MarksEntry({ searchParams }) {
   const supabase = createClient();
   const testId = searchParams?.test || "";
   let test = null;
-  let { data: questions } = { data: [] };
+  let questions = [];
   let subjects = [];
+  // Load all subjects once for the mark form
+  const { data: subjList } = await supabase.from("subjects").select("*").order("name");
+  subjects = subjList || [];
+  // If test selected, load details
   if (testId) {
     const [{ data: t }, { data: w }] = await Promise.all([
       supabase.from("weekly_tests").select("*, students(name), topics(name)").eq("id", testId).single(),
-      supabase.from("worksheets").select("id").eq("id", supabase.raw("SELECT worksheet_id FROM weekly_tests WHERE id = ?", testId)),
+      supabase.from("worksheets").select("id").eq("id", supabase.raw("SELECT worksheet_id FROM weekly_tests WHERE id = ?", [testId])).maybeSingle(),
     ]);
     test = t;
     const { data: qs } = await supabase.from("worksheet_questions").select("content").eq("worksheet_id", w?.worksheet_id).order("position");
     questions = qs || [];
-    // Group by subject (simplified: all in one subject for class tests)
-    const { data: subjList } = await supabase.from("subjects").select("*");
-    subjects = subjList || [];
   }
   const back = `/marks-entry`;
   return (
@@ -27,19 +28,21 @@ export default async function MarksEntry({ searchParams }) {
       <h1>Marks Entry</h1>
       {searchParams?.saved && <div className="card" style={{ background: "#ecfdf3", padding: 8 }}>Marks saved.</div>}
       {searchParams?.error && <div className="err">{searchParams.error}</div>}
-      {!testId && subjects.length > 0 && (
-        <form action={back} className="card row" method="get">
+      <div className="card">
+        <h2>Mark Test</h2>
+        <p className="muted">Select a weekly test to enter marks.</p>
+        <form className="row" method="get">
           <div><label>Test</label>
-            <select name="test" required>
+            <select name="test" defaultValue={testId || ""}>
               <option value="">Select test</option>
               {(subjects || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select></div>
           <button className="btn sec">Load test</button>
         </form>
-      )}
+      </div>
       {test && (
         <div className="card">
-          <h2>{test.students?.name}’s Test • {test.week_start} → {test.week_end}</h2>
+          <h3>{test.students?.name}’s Test • {test.week_start} → {test.week_end}</h3>
           <p>{questions.length} questions</p>
           <form action={saveMarks}>
             <input type="hidden" name="test_id" value={test.id} />

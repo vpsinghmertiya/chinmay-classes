@@ -27,7 +27,7 @@ export async function generateGroupTest(formData) {
   const topicIds = topicsRaw.map(String);
   const [{ data: topics }, { data: bank }] = await Promise.all([
     supabase.from("topics").select("id,name,learning_objective").in("id", topicIds),
-    supabase.from("question_bank").select("*").eq("approved", true).eq("topic_id", supabase.raw("IN", topicIds)),
+    supabase.from("question_bank").select("*").eq("approved", true).in("topic_id", topicIds),
   ]);
   const pool = (bank || []).filter((q) => q.content?.type);
   // If no approved bank questions, try AI
