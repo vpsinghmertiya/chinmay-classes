@@ -13,22 +13,23 @@ export async function generateGroupTest(formData) {
   const count = Math.min(20, Math.max(5, Number(formData.get("count")) || 10));
   const date = String(formData.get("date") || "") || todayIST();
   const back = `/class-tests`;
-  if (!classId || !topicsRaw.length) redirect(back + "?error=" + encodeURIComponent("Select class and at least one topic"));
+  if (!classId || !topicsRaw.length) redirect(back + "?error=" + encodeURI("Select class and at least one topic"));
 
   const [{ data: s }, { data: subjList }] = await Promise.all([
     supabase.from("classes").select("id,name").eq("id", classId).single(),
     supabase.from("subjects").select("*").order("name"),
   ]);
-  if (!s) redirect(back + "?error=" + encodeURIComponent("Class not found"));
+  if (!s) redirect(back + "?error=" + encodeURI("Class not found"));
   // Use subject_id if provided, otherwise first subject
   const subjectId = String(formData.get("subject_id") || subjList?.[0]?.id || "");
-  if (!subjectId) redirect(back + "?error=" + encodeURIComponent("Subject not found"));
+  if (!subjectId) redirect(back + "?error=" + encodeURI("Subject not found"));
   const subject = subjList.find((sb) => String(sb.id) === subjectId);
   const topicIds = topicsRaw.map(String);
-  const [{ data: topics }, { data: bank }] = await supabase.from("question_bank").select("*").eq("approved", true).in("topic_id", topicIds);
-  // Also fetch topics for display
-  const topicsCheck = (await supabase.from("topics").select("id,name").in("id", topicIds)).data;
-  if (!topicsCheck || !topicsCheck.length) redirect(back + "?error=" + encodeURIComponent("Topics not found"));
+  const [{ data: topicsCheck }, { data: bank }] = await Promise.all([
+    supabase.from("topics").select("id,name").in("id", topicIds),
+    supabase.from("question_bank").select("*").eq("approved", true).in("topic_id", topicIds),
+  ]);
+  if (!topicsCheck || !topicsCheck.length) redirect(back + "?error=" + encodeURI("Topics not found"));
 
   const pool = (bank || []).filter((q) => q.content?.type);
   // If no approved bank questions, try AI
@@ -43,13 +44,13 @@ export async function generateGroupTest(formData) {
     const aiRes = await askGemini(buildPrompt(ctx), 30000);
     const parsed = parseJson(aiRes);
     const v = validateQuestions(parsed, { count, previousKeys: [] });
-    if (v.errors.length || !v.questions.length) redirect(back + "?error=" + encodeURIComponent("AI failed: " + v.errors.join("; ")));
+    if (v.errors.length || !v.questions.length) redirect(back + "?error=" + encodeURI("AI failed: " + v.errors.join("; ")));
     const { data: w, error: we } = await supabase.from("worksheets").insert({
       student_id: null, subject_id: subjectId, topic_id: topicObj.id,
       kind: "weekly_test", title: `Group Test – ${s.name}`, worksheet_date: date,
       status: "assigned", mode: "practice", difficulty: 2,
     }).select("id").single();
-    if (we) redirect(back + "?error=" + encodeURIComponent(we.message));
+    if (we) redirect(back + "?error=" + encodeURI(we.message));
     await supabase.from("worksheet_questions").insert(v.questions.map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q })));
     redirect(`/class-tests/download/${w.id}`);
   }
@@ -66,12 +67,12 @@ export async function generateGroupTest(formData) {
       if (arr.length) { picked.push(arr.shift()); added = true; }
     }
   }
-  if (!picked.length) redirect(back + "?error=" + encodeURIComponent("No approved questions found in any selected topic"));
+  if (!picked.length) redirect(back + "?error=" + encodeURI("No approved questions found in any selected topic"));
   const { data: w, error: we } = await supabase.from("worksheets").insert({
     student_id: null, subject_id: subjectId, kind: "daily", title: `Group Test – ${s.name}`, worksheet_date: date,
     status: "assigned", mode: "practice", difficulty: 2,
   }).select("id").single();
-  if (we) redirect(back + "?error=" + encodeURIComponent(we.message));
+  if (we) redirect(back + "?error=" + encodeURI(we.message));
   await supabase.from("worksheet_questions").insert(picked.map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q.content, answer: q.answer })));
   redirect(`/class-tests/download/${w.id}`);
 }
