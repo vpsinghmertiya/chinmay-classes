@@ -122,7 +122,7 @@ export async function saveGroupMarks(worksheetId, formData) {
   if (!rows.length) redirect(back + "?error=" + encodeURIComponent("Enter at least one student's marks"));
 
   const { error: ue } = await supabase.from("class_test_marks").upsert(
-    rows.map((r) => ({ worksheet_id: worksheetId, student_id: r.studentId, marks_obtained: r.obtained, marks_total: total })),
+    rows.map((r) => ({ worksheet_id: worksheetId, student_id: r.student_id, marks_obtained: r.obtained, marks_total: total })),
     { onConflict: "worksheet_id,student_id" }
   );
   if (ue) redirect(back + "?error=" + encodeURIComponent(ue.message));

@@ -62,7 +62,7 @@ export default async function GroupTestPage({ params, searchParams }) {
         </form>
       </div>
 
-      <div className="card noprint">
+      <div className="card">
         <h2>Questions (with answers — teacher copy)</h2>
         {(qs || []).map((q, i) => <QuestionView key={q.id} q={q.content} n={i + 1} showAnswer />)}
       </div>
