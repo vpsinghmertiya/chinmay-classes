@@ -1,6 +1,6 @@
 const LEVELS = ["Beginner", "Developing", "Proficient", "Advanced"];
 export default function StudentForm({ action, classes, subjects, student, selectedSubjects = [], schoolName = "", submitLabel }) {
-  const defaultSubjects = student ? selectedSubjects : subjects.filter((s) => ["English", "Mathematics", "Mental Ability"].includes(s.name)).map((s) => s.id);
+  const defaultSubjects = student ? selectedSubjects : subjects.filter((s) => ["English", "Mathematics", "Mental Ability", "Hindi", "Science", "Social Science", "Sanskrit"].includes(s.name)).map((s) => s.id);
   return (
     <form action={action}>
       <label>Student name</label>
