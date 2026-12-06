@@ -11,7 +11,7 @@ import { saveGroupMarks, deleteGroupTest } from "../../actions";
 export default async function GroupTestPage({ params, searchParams }) {
   const supabase = createClient();
   const { data: w } = await supabase.from("worksheets")
-    .select("*, subjects(name), topics(name), classes(name)")
+    .select("*, subjects(name), topics(name)")
     .eq("id", params.id).is("student_id", null).maybeSingle();
   if (!w) notFound();
   const { data: qs } = await supabase.from("worksheet_questions").select("*").eq("worksheet_id", w.id).order("position");
