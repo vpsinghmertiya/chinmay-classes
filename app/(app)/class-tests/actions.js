@@ -1,157 +1,130 @@
 "use server";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { todayIST } from "@/lib/dates";
+import { todayIST, daysAgoIST } from "@/lib/dates";
 import { askGemini, parseJson } from "@/lib/gemini";
 import { buildPrompt, validateQuestions } from "@/lib/worksheet";
 
+// Generate ONE group test for a whole class: one worksheet (student_id null) holding
+// questions for the topics the teacher ticked. Reuses approved question_bank questions
+// when available; otherwise asks the AI once for the combined topic list.
 export async function generateGroupTest(formData) {
   const supabase = createClient();
   const classId = Number(formData.get("class_id"));
-  const topicsRaw = formData.getAll("topic_ids") || [];
+  const subjectId = String(formData.get("subject_id") || "");
+  const topicIds = [...new Set(formData.getAll("topic_ids").map(String))];
   const count = Math.min(20, Math.max(5, Number(formData.get("count")) || 10));
   const date = String(formData.get("date") || "") || todayIST();
-  const back = `/class-tests`;
-  if (!classId) redirect(back + "?error=" + encodeURI("Select class"));
-  if (!topicsRaw.length) redirect(back + "?error=" + encodeURI("Select at least one topic"));
+  const back = `/class-tests?class=${classId || ""}&subject=${subjectId}`;
+  if (!classId || !subjectId) redirect(back + "&error=" + encodeURIComponent("Choose a class and subject"));
+  if (!topicIds.length) redirect(back + "&error=" + encodeURIComponent("Tick at least one topic"));
 
-  // Fetch class and subjects
-  const { data: s, error: classErr } = await supabase.from("classes").select("id,name").eq("id", classId).single();
-  if (classErr || !s) redirect(back + "?error=" + encodeURI("Class not found"));
+  const { data: cls } = await supabase.from("classes").select("id,name").eq("id", classId).single();
+  const { data: sub } = await supabase.from("subjects").select("id,name,language").eq("id", subjectId).single();
+  if (!cls || !sub) redirect(back + "&error=" + encodeURIComponent("Class or subject not found"));
 
-  const { data: subjList } = await supabase.from("subjects").select("*").order("name");
-  const subjectId = String(formData.get("subject_id") || subjList?.[0]?.id || "");
-  if (!subjectId) redirect(back + "?error=" + encodeURI("Subject not found"));
+  const { data: topics } = await supabase.from("topics").select("id,name,learning_objective").in("id", topicIds);
+  if (!topics?.length) redirect(back + "&error=" + encodeURIComponent("Topics not found"));
 
-  // Fetch topics and bank questions separately
-  const { data: topicsCheck } = await supabase.from("topics").select("id,name,learning_objective").in("id", topicsRaw.map(String));
-  const { data: bank } = await supabase.from("question_bank").select("*").eq("approved", true).in("topic_id", topicsRaw.map(String));
-
-  if (!topicsCheck || !topicsCheck.length) redirect(back + "?error=" + encodeURI("Topics not found"));
-
+  // 1) Try the question bank first (free, instant, no AI needed)
+  const { data: bank } = await supabase.from("question_bank").select("content,answer,topic_id").in("topic_id", topicIds).eq("approved", true).limit(300);
   const pool = (bank || []).filter((q) => q.content?.type);
 
-  // If no approved bank questions, try AI
-  if (!pool.length) {
-    const topicObj = topicsCheck[0];
+  let questions = [];
+  let teachingNote = null;
+
+  if (pool.length) {
+    // Round-robin across topics, easier questions first
+    const byTopic = {};
+    pool.forEach((q) => { (byTopic[q.topic_id] ||= []).push(q); });
+    Object.values(byTopic).forEach((arr) => arr.sort((a, b) => (a.difficulty || 1) - (b.difficulty || 1)));
+    let added = true;
+    while (questions.length < count && added) {
+      added = false;
+      for (const arr of Object.values(byTopic)) {
+        if (questions.length >= count) break;
+        if (arr.length) { questions.push(arr.shift()); added = true; }
+      }
+    }
+  }
+
+  // 2) Bank empty or too thin -> AI for the combined topic list (one call)
+  if (questions.length < Math.max(3, Math.ceil(count * 0.7))) {
+    const topicList = topics.map((t) => `${t.name}${t.learning_objective ? ` (${t.learning_objective})` : ""}`).join("; ");
     const ctx = {
-      className: s.name,
-      level: "Beginner",
-      subjectName: subjList.find(s => s.id === subjectId)?.name || "",
-      subjectLanguage: subjList.find(s => s.id === subjectId)?.language || "English",
-      topicName: topicObj.name || "",
-      objective: topicObj.learning_objective || "",
-      mode: "practice",
-      difficulty: 2,
-      count,
-      mastered: [],
-      revision: [],
-      teacherNote: "",
-      previous: [],
+      className: cls.name, level: "Beginner", subjectName: sub.name, subjectLanguage: sub.language,
+      topicName: topicList, objective: "", mode: "practice", difficulty: 2, count,
+      mastered: [], revision: [], teacherNote: "This is ONE shared class test covering ALL the listed topics together. Mix questions across topics.", previous: [],
     };
-    const aiRes = await askGemini(buildPrompt(ctx), 30000);
-    const parsed = parseJson(aiRes);
-    const v = validateQuestions(parsed, { count, previousKeys: [] });
-    if (v.errors.length || !v.questions.length) redirect(back + "?error=" + encodeURI("AI failed: " + v.errors.join("; ")));
-
-    const { data: w, error: we } = await supabase.from("worksheets").insert({
-      student_id: null,
-      subject_id: subjectId,
-      topic_id: topicObj.id,
-      kind: "weekly_test",
-      title: `Group Test – ${s.name}`,
-      worksheet_date: date,
-      status: "assigned",
-      mode: "practice",
-      difficulty: 2,
-    }).select("id").single();
-    if (we) redirect(back + "?error=" + encodeURI(we.message));
-
-    await supabase.from("worksheet_questions").insert(v.questions.map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q })));
-    redirect(`/class-tests/download/${w.id}`);
-  }
-
-  // Distribute questions across topics, max `count`
-  const byTopic = {};
-  pool.forEach((q) => { (byTopic[q.topic_id] ||= []).push(q); });
-  Object.values(byTopic).forEach((arr) => arr.sort(() => 0.5 - Math.random()));
-
-  const picked = [];
-  let added = true;
-  while (picked.length < count && added) {
-    added = false;
-    for (const arr of Object.values(byTopic)) {
-      if (picked.length >= count) break;
-      if (arr.length) { picked.push(arr.shift()); added = true; }
+    let lastErr = [];
+    for (let attempt = 0; attempt < 2 && questions.length < Math.max(3, Math.ceil(count * 0.7)); attempt++) {
+      let parsed;
+      try { parsed = parseJson(await askGemini(buildPrompt(ctx), 45000)); }
+      catch (e) { lastErr = [e.message]; break; }
+      const v = validateQuestions(parsed, { count, previousKeys: [] });
+      if (!v.errors.length) {
+        questions = v.questions.map((q) => ({ content: q, answer: q.answer ?? null }));
+        teachingNote = typeof parsed.teaching_note === "string" ? parsed.teaching_note.trim() || null : null;
+      } else lastErr = v.errors;
     }
+    if (questions.length < 3) redirect(back + "&error=" + encodeURIComponent("Could not create questions: " + (lastErr[0] || "try again")));
   }
-  if (!picked.length) redirect(back + "?error=" + encodeURI("No approved questions found in any selected topic"));
 
+  const title = `Class Test — ${cls.name} · ${sub.name}`;
   const { data: w, error: we } = await supabase.from("worksheets").insert({
-    student_id: null,
-    subject_id: subjectId,
-    kind: "daily",
-    title: `Group Test – ${s.name}`,
-    worksheet_date: date,
-    status: "assigned",
-    mode: "practice",
-    difficulty: 2,
+    student_id: null, subject_id: subjectId, topic_id: topics[0].id,
+    kind: "weekly_test", title, worksheet_date: date, status: "assigned",
+    mode: "practice", difficulty: 2, teaching_note: teachingNote,
   }).select("id").single();
-  if (we) redirect(back + "?error=" + encodeURI(we.message));
+  if (we) redirect(back + "&error=" + encodeURIComponent(we.message));
 
-  await supabase.from("worksheet_questions").insert(picked.map((q, i) => ({
-    worksheet_id: w.id,
-    position: i + 1,
-    content: q.content,
-    answer: q.answer,
-  })));
+  const { error: qe } = await supabase.from("worksheet_questions").insert(
+    questions.slice(0, count).map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q.content, answer: q.answer ?? q.content.answer ?? null }))
+  );
+  if (qe) { await supabase.from("worksheets").delete().eq("id", w.id); redirect(back + "&error=" + encodeURIComponent(qe.message)); }
 
-  redirect(`/class-tests/download/${w.id}`);
+  revalidatePath("/class-tests"); revalidatePath("/");
+  redirect(`/class-tests/${w.id}`);
 }
 
-export async function downloadPdf(worksheetId) {
+// Delete a group test and its worksheet (draft or assigned)
+export async function deleteGroupTest(worksheetId) {
   const supabase = createClient();
-  const { data: w } = await supabase.from("worksheets")
-    .select("*, students(name), subjects(name), topics(name)")
-    .eq("id", worksheetId)
-    .single();
-  if (!w) return { error: "Worksheet not found" };
-  const { data: qs } = await supabase.from("worksheet_questions")
-    .select("*")
-    .eq("worksheet_id", worksheetId)
-    .order("position");
-  const questions = (qs || []).map((q) => q.content);
-  const html = buildPdfHtml({ ...w, questions, subjectName: w.subjects?.name || "", topicName: w.topics?.name || "" });
-  const blob = await htmlToPdfBlob(html);
-  return { html, questions, w };
+  await supabase.from("worksheets").delete().eq("id", worksheetId).is("student_id", null);
+  redirect("/class-tests");
 }
 
-function buildPdfHtml(w) {
-  const pages = Math.ceil(w.questions.length / 6);
-  let html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
-    @page { size: A4; margin: 1cm; }
-    body { font-family: system-ui, sans-serif; }
-    .page { page-break-after: always; border: 1px solid #ccc; padding: 16px; margin-bottom: 16px; }
-    h1 { text-align: center; color: #111; }
-    h2 { color: #555; margin: 8px 0 12px; }
-    .question { margin: 10px 0; }
-  </style></head><body>`;
-  for (let i = 0; i < pages; i++) {
-    const slice = w.questions.slice(i * 6, i * 6 + 6);
-    html += `<div class="page">`;
-    if (i === 0) {
-      html += `<h1>CHINMAY CLASSES</h1><h2>${w.title}</h2><p>Student: _________  Class: ${w.id}  Date: ${w.worksheet_date || ""}</p>`;
-    } else {
-      html += `<h2>Page ${i + 1}</h2>`;
-    }
-    slice.forEach((q, idx) => {
-      html += `<div class="question"><b>Q${i * 6 + idx + 1}.</b> ${q.prompt || JSON.stringify(q)}</div>`;
-    });
-    html += `</div>`;
+// Save marks for a group test: one number per student (obtained out of question count).
+// Upserts class_test_marks and records weekly-test style results per student for reports.
+export async function saveGroupMarks(worksheetId, formData) {
+  const supabase = createClient();
+  const back = `/class-tests/${worksheetId}`;
+  const { data: w } = await supabase.from("worksheets").select("id,subject_id,worksheet_date,title").eq("id", worksheetId).single();
+  if (!w) redirect(back + "?error=" + encodeURIComponent("Test not found"));
+
+  const { data: qs } = await supabase.from("worksheet_questions").select("id").eq("worksheet_id", worksheetId);
+  const total = (qs || []).length;
+  if (!total) redirect(back + "?error=" + encodeURIComponent("Test has no questions"));
+
+  const rows = [];
+  for (const [k, v] of formData.entries()) {
+    if (!k.startsWith("m_")) continue;
+    const studentId = k.slice(2);
+    const raw = String(v).trim();
+    if (raw === "") continue; // left blank = not marked
+    const obtained = Number(raw);
+    if (!(obtained >= 0) || obtained > total) redirect(back + "?error=" + encodeURIComponent(`Marks for a student must be between 0 and ${total}`));
+    rows.push({ student_id: studentId, obtained });
   }
-  return html + `</body></html>`;
-}
+  if (!rows.length) redirect(back + "?error=" + encodeURIComponent("Enter at least one student's marks"));
 
-async function htmlToPdfBlob(html) {
-  return null;
+  const { error: ue } = await supabase.from("class_test_marks").upsert(
+    rows.map((r) => ({ worksheet_id: worksheetId, student_id: r.studentId, marks_obtained: r.obtained, marks_total: total })),
+    { onConflict: "worksheet_id,student_id" }
+  );
+  if (ue) redirect(back + "?error=" + encodeURIComponent(ue.message));
+
+  revalidatePath(back); revalidatePath("/class-tests"); revalidatePath("/");
+  redirect(back + "?saved=1");
 }

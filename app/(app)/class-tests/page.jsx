@@ -1,60 +1,83 @@
-import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/server";
+import { todayIST } from "@/lib/dates";
+import { generateGroupTest } from "./actions";
+import SubmitButton from "@/components/SubmitButton";
 
-export default async function ClassTestsPage({ searchParams }) {
+export default async function ClassTests({ searchParams }) {
   const supabase = createClient();
-  const clsId = searchParams?.class || "";
-  const [{ data: classes }, { data: subjects }, { data: topics }] = await Promise.all([
+  const clsId = searchParams?.class ?? "";
+  const subjectId = searchParams?.subject || "";
+
+  const [{ data: classes }, { data: subjects }, { data: tests }] = await Promise.all([
     supabase.from("classes").select("id,name").order("sort_order"),
     supabase.from("subjects").select("*").order("name"),
-    supabase.from("topics").select("id,name,class_id,subject_id,sequence").order("name"),
+    supabase.from("worksheets").select("id,title,worksheet_date,kind,subjects(name)").is("student_id", null).order("created_at", { ascending: false }).limit(20),
   ]);
 
-  const activeSubjectId = searchParams?.subject || (subjects?.[0]?.id || "");
-  // Filter topics: must match subject AND class (or all classes if no class selected)
-  const selectedTopics = (topics || [])
-    .filter((t) => t.subject_id === activeSubjectId && (!clsId || t.class_id === Number(clsId)))
-    .sort((a, b) => a.sequence - b.sequence);
+  // Topics only shown after both class and subject are chosen (GET form reloads page)
+  let topicRows = [];
+  if (clsId !== "" && subjectId) {
+    const { data: t } = await supabase.from("topics").select("id,name,sequence")
+      .eq("class_id", Number(clsId)).eq("subject_id", subjectId).order("sequence");
+    topicRows = t || [];
+  }
+  const clsName = (classes || []).find((c) => String(c.id) === String(clsId))?.name || "";
+  const subName = (subjects || []).find((s) => s.id === subjectId)?.name || "";
 
   return (
-    <div style={{ padding: 16, fontFamily: "system-ui, sans-serif" }}>
-      <h1>Class Tests</h1>
-      {searchParams?.saved && <p style={{ background: "#ecfdf3", padding: 8, borderRadius: 6 }}>Test generated!</p>}
-      {searchParams?.error && <p style={{ background: "#fee", padding: 8, borderRadius: 6 }}>{searchParams.error}</p>}
+    <>
+      <h1>Class tests (one paper for the whole class)</h1>
+      {searchParams?.error && <div className="err">{searchParams.error}</div>}
+      {searchParams?.saved && <div className="card" style={{ background: "#ecfdf3", padding: 8 }}>Test created.</div>}
 
-      <div style={{ marginBottom: 16 }}>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
-          <select name="class" defaultValue={clsId || ""}>
-            <option value="">All classes</option>
+      <form className="card row" method="get">
+        <div><label>Class</label>
+          <select name="class" defaultValue={clsId}>
+            <option value="">Select class</option>
             {(classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select name="subject" defaultValue={activeSubjectId}>
+          </select></div>
+        <div><label>Subject</label>
+          <select name="subject" defaultValue={subjectId}>
+            <option value="">Select subject</option>
             {(subjects || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <button onClick={() => window.location.href = `?class=${clsId || ""}&subject=${activeSubjectId}`}>Load topics</button>
-        </div>
-      </div>
+          </select></div>
+        <div><button className="btn sec" style={{ width: "100%" }}>Show topics</button></div>
+      </form>
 
-      {selectedTopics.length > 0 && (
-        <form action="/class-tests/generate" method="POST">
-          <input type="hidden" name="class_id" value={clsId || ""} />
-          <input type="hidden" name="subject_id" value={activeSubjectId} />
-          <h3>Select Topics</h3>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {selectedTopics.map((t) => (
-              <label key={t.id} style={{ display: "flex", alignItems: "center", gap: 4, background: "#f6f7fb", padding: "4px 8px", borderRadius: 6 }}>
-                <input type="checkbox" name="topic_ids" value={t.id} defaultChecked />
-                {t.name}
-              </label>
+      {clsId !== "" && subjectId && topicRows.length === 0 && (
+        <div className="card"><p className="muted">No topics for {clsName} · {subName}. Add them on the Topics page first.</p></div>
+      )}
+
+      {topicRows.length > 0 && (
+        <form className="card" action={generateGroupTest}>
+          <h2>New test: {clsName} · {subName}</h2>
+          <p className="muted">Tick the topics to include. Questions come from your approved worksheets first; if none are saved yet, the AI writes fresh ones.</p>
+          <input type="hidden" name="class_id" value={clsId} />
+          <input type="hidden" name="subject_id" value={subjectId} />
+          <div className="checks" style={{ margin: "8px 0" }}>
+            {topicRows.map((t) => (
+              <label key={t.id}><input type="checkbox" name="topic_ids" value={t.id} /> {t.sequence}. {t.name}</label>
             ))}
           </div>
-          <button type="submit">Generate Test PDF</button>
+          <div className="row">
+            <div><label>Date</label><input type="date" name="date" defaultValue={todayIST()} /></div>
+            <div><label>Questions</label><input type="number" name="count" min="5" max="20" defaultValue={10} /></div>
+          </div>
+          <div style={{ marginTop: 12 }}><SubmitButton pendingText="Creating test… (up to a minute if the AI writes questions)">Generate test paper</SubmitButton></div>
         </form>
       )}
 
-      {selectedTopics.length === 0 && clsId && activeSubjectId && (
-        <p>No topics found for this class/subject.</p>
-      )}
-    </div>
+      <div className="card">
+        <h2>Previous class tests</h2>
+        {(tests || []).length === 0 && <p className="muted">None yet.</p>}
+        {(tests || []).map((t) => (
+          <div key={t.id} style={{ display: "flex", justifyContent: "space-between", padding: "10px 4px", borderBottom: "1px solid var(--line)" }}>
+            <Link href={`/class-tests/${t.id}`}><b>{t.title}</b><br /><span className="muted">{t.worksheet_date} · {t.subjects?.name || ""}</span></Link>
+            <span className="tag">Class test</span>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

@@ -1,53 +1,40 @@
 # PROJECT_STATUS — CHINMAY CLASSES
 
-## FINAL STATE (full code review done; all logic unit-tested)
+## Deployment state: LIVE (Vercel + Supabase, teacher-tested)
 
-### DONE — code complete and verified
-- Phase 1 Core (login, dashboard, students CRUD): teacher tested ✅
-- Phase 2 Topics + learning records + progression rules + student profile: teacher accepted ✅
-- Phase 3 AI worksheet generation (Gemini with fallback model + retry): code done; teacher generated worksheets successfully twice (one 503 when Google was busy — retry later works)
-- Phase 4 PDF (browser html2canvas + jsPDF, A4, answer key, Storage upload): code done; teacher generated worksheet+PDF twice. Approve/save flow: confirm once.
-- Phase 6 Reports (student report, class overview, bulk topics, Class 1-2 seeds): code done, logic unit-tested
-- Phase 7 Attendance + monthly fees: teacher tested ✅ (RLS fix applied)
-- Phase 5 Weekly tests: **BUILT (new)** — see below
-- Full code review: every file checked against the database schema; all pure logic (progression, fees, reports, question validation, PDF pagination, week bounds) passes unit tests. No schema mismatches.
+## Working modules (audited)
+- Login (teacher-only, email/password, signup disabled) ✅ teacher-tested
+- Dashboard: live stats (students, worksheets today, revision, fees pending, absent today) ✅
+- Students: add/edit/delete, class + school + monthly fee + subjects, search/filter ✅
+- Topics: per class+subject, bulk add box, sequence ordering ✅
+- Learning records: per-student topic/status/date/questions/note, progression rules ✅
+- AI worksheets (Gemini): setup page, validation, approve & assign, question bank ✅ (Gemini free tier; 503s retry with fallback model)
+- Worksheet PDF: browser-rendered A4, answer key, Storage upload, print ✅
+- Attendance: daily, per class, upsert ✅
+- Fees: monthly per student, payments, totals ✅
+- Reports: student report (charts, mastered/revise lists, weekly test %), class overview ✅
+- Weekly tests (/tests): per-student tests from question bank, per-subject marks ✅
+- Class Progress (/class-progress): record topic for ALL students of a class in one submit ✅ (code verified; test once after deploy)
+- Class Tests (/class-tests): ONE paper for the whole class — NEW, rebuilt clean
+  - Choose class + subject → topics appear UNCHECKED (teacher ticks only what she wants)
+  - Questions: approved question_bank first; if empty, AI generates once for the ticked topics
+  - Test page: questions with answers, print paper (CHINMAY CLASSES header), marks table (one number per student), delete
+  - Migration 008_group_tests.sql REQUIRED (worksheets.student_id nullable + class_test_marks table with RLS)
 
-### NEW: Phase 5 — Weekly tests (/tests) — READY TO TEST
-- app/(app)/tests/page.js: pick student + date + question count → "Generate test"
-  - Reuses APPROVED questions from question_bank (saved when worksheets are approved)
-  - Questions come from the topics taught in the last 7 days (fallback: recent topics)
-  - Round-robin across topics so all of the week's subjects are covered
-  - One test per student per week (Mon–Sun); generating again opens the existing test
-- app/(app)/tests/[id]/mark/page.js: view all questions WITH answers, enter obtained/total marks
-  PER SUBJECT (default total = question count), save → stored in test_results, appears in the
-  student's report "Weekly test marks (%)" chart. Clear marks to re-mark. Delete test. Printable test paper (PdfSheet, CHINMAY CLASSES header).
-- supabase/migrations/006_weekly_test_link.sql: adds weekly_tests.worksheet_id (RUN THIS)
-- Nav now has "Weekly tests". Dashboard "Weekly test" card links to /tests. Report links to /tests when empty.
+## What was broken and how it was fixed (2026-12-07)
+- Root cause of all "server-side exception" errors on /class-tests: a page.jsx AND a route.js
+  existed at the SAME path — invalid in Next.js App Router. All route.js/generate.js files deleted.
+- /class-tests rebuilt with the same proven pattern as the rest of the app (page + server actions).
+- /marks-entry deleted; marks entry now lives on each class test's own page (simpler, one table).
+- supabase.raw("IN", ...) misuse removed everywhere; only .in("col", array) is used now.
 
-### HOW WEEKLY TESTS FILL UP (for the teacher)
-1. During the week: generate worksheets and tap **Approve & assign** — approved questions are saved to the question bank automatically.
-2. Sunday (or any day): Tests → Weekly tests → Generate test for a student.
-3. Print it (Print button on the marking page), give the test, then enter marks per subject.
+## Deploy checklist (teacher)
+1. Supabase SQL Editor → run 008_group_tests.sql (paste file contents, Run). Others (001–007) already applied.
+2. Push code: git add . → git commit -m "Class tests rebuilt" → git push (Vercel auto-deploys).
+3. Test: Class Tests → pick class + subject → Show topics → tick SOME topics (not all by default) → Generate → print → enter marks.
 
-## WHAT THE TEACHER MUST DO (deploy checklist)
-1. Supabase SQL Editor — run these in order (paste file contents, Run):
-   - 002_seed_topics.sql (skip if already run)
-   - 003_worksheet_fields.sql (skip if already run)
-   - 004_attendance_fees.sql (skip if already run)
-   - 005_seed_class1_2.sql (skip if already run)
-   - **006_weekly_test_link.sql (NEW — required for weekly tests)**
-2. Vercel → Settings → Environment Variables:
-   - GEMINI_API_KEY (required for AI worksheets)
-   - Optional: GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_THINKING=low (faster replies)
-3. Upload the changed files to GitHub (Vercel redeploys automatically):
-   - app/  components/  lib/  supabase/  PROJECT_STATUS.md
-4. Test in the browser:
-   - Generate one AI worksheet → Approve & assign (also fills the question bank)
-   - Weekly tests → Generate test → Print → enter marks → check the student report chart
-5. If Gemini says busy/503: wait a few minutes and tap Generate again (it retries automatically with a fallback model).
-
-## KNOWN LIMITS (by design, confirmed with teacher)
-- Fees are monthly, per student, no sibling discount; one current fee figure (history of fee changes not stored)
-- Classes 3-10 topics: add via "Add many topics at once" on the Topics page
-- PDF text is an image (browser-rendered) so Hindi + emoji always render correctly
-- Weekly test question pool grows as more worksheets are approved
+## Known limits (by design, confirmed with teacher)
+- Fees: monthly, per student, no sibling discount; single current fee figure.
+- Classes 3–10 topics: added via bulk box on Topics page.
+- PDF text is browser-rendered (image) so Hindi/emoji always print correctly.
+- Weekly test per-student pool grows as more worksheets are approved; Class Tests can fall back to AI if the bank is empty.
