@@ -49,7 +49,7 @@ export async function generateGroupTest(formData) {
     }
   }
 
-  // 2) Bank empty or too thin -> AI for the combined topic list (one call)
+  // 2) Bank empty or too thin -> AI for the combined topic list (one call, speed-optimised)
   if (questions.length < Math.max(3, Math.ceil(count * 0.7))) {
     const topicList = topics.map((t) => `${t.name}${t.learning_objective ? ` (${t.learning_objective})` : ""}`).join("; ");
     const ctx = {
@@ -60,11 +60,13 @@ export async function generateGroupTest(formData) {
     let lastErr = [];
     for (let attempt = 0; attempt < 2 && questions.length < Math.max(3, Math.ceil(count * 0.7)); attempt++) {
       let parsed;
-      try { parsed = parseJson(await askGemini(buildPrompt(ctx), 45000)); }
-      catch (e) { lastErr = [e.message]; break; }
-      const v = validateQuestions(parsed, { count, previousKeys: [] });
+      // Ask for fewer questions per attempt so the AI answers well inside the server time limit
+      const chunk = attempt === 0 ? Math.min(count, 8) : count;
+      try { parsed = parseJson(await askGemini(buildPrompt({ ...ctx, count: chunk }), attempt === 0 ? 40000 : 50000)); }
+      catch (e) { lastErr = [e.message]; continue; }
+      const v = validateQuestions(parsed, { count: chunk, previousKeys: questions.map((q) => q.content).map((c) => c.prompt) });
       if (!v.errors.length) {
-        questions = v.questions.map((q) => ({ content: q, answer: q.answer ?? null }));
+        questions = questions.concat(v.questions.map((q) => ({ content: q, answer: q.answer ?? null })));
         teachingNote = typeof parsed.teaching_note === "string" ? parsed.teaching_note.trim() || null : null;
       } else lastErr = v.errors;
     }
