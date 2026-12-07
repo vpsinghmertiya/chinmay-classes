@@ -33,18 +33,25 @@ export default async function Fees({ searchParams }) {
       {searchParams?.error && <div className="err">{searchParams.error}</div>}
       {searchParams?.saved && <div className="card" style={{ background: "#ecfdf3", padding: 8 }}>Saved.</div>}
 
-      <div className="card row" style={{ marginBottom: 14 }}>
-        <div><label>Month</label><input type="month" name="month" defaultValue={month} onChange={e => window.location.search = `?month=${e.target.value}&tab=${tab}`} /></div>
+      <form method="get" className="card row" style={{ marginBottom: 14 }}>
+        <div><label>Month</label><input type="month" name="month" defaultValue={month} /></div>
         <div><label>View</label>
-          <select name="tab" onChange={e => window.location.search = `?month=${month}&tab=${e.target.value}`} defaultValue={tab}>
+          <select name="tab" defaultValue={tab}>
             <option value="dues">Dues Ledger</option>
             <option value="payments">Payments</option>
             <option value="advances">Advances</option>
             <option value="config">Settings</option>
           </select>
         </div>
-        <div><label>Show</label><select name="due" onChange={e => window.location.search = `?month=${month}&tab=${tab}&due=${e.target.value}`} defaultValue={onlyDue ? "1" : ""}><option value="">Everyone</option><option value="1">Only unpaid / part paid</option></select></div>
-      </div>
+        <div><label>Show</label><select name="due" defaultValue={onlyDue ? "1" : ""}><option value="">Everyone</option><option value="1">Only unpaid / part paid</option></select></div>
+        <div style={{ alignSelf: "end" }}><button className="btn sec" type="submit">Apply</button></div>
+      </form>
+
+      <form action={generateDues} style={{ marginBottom: 14 }}>
+        <input type="hidden" name="month" value={month + "-01"} />
+        <button className="btn" type="submit">Generate dues for {month}</button>
+        <span className="muted" style={{ marginLeft: 10 }}>Creates fee records for all active students for this month (safe to re-run).</span>
+      </form>
 
       <div className="grid" style={{ marginBottom: 14 }}>
         <div className="card stat"><b>{rupee(Number(due) || 0)}</b><span>Total Dues</span></div>

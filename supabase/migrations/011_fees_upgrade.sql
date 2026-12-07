@@ -172,8 +172,8 @@ begin
     insert into monthly_dues (student_id, due_month, amount, status)
     values (
       (select student_id from fee_payments where id = $1),
-      date_trunc('month', (select paid_on from fee_payments where id = $1))::date + interval '1 month',
-      remaining,
+      (date_trunc('month', (select paid_on from fee_payments where id = $1))::date + interval '1 month')::date,
+      remaining_amount,
       'advance'
     )
     on conflict (student_id, due_month) do update set
