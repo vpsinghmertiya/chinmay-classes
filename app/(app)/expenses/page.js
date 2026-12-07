@@ -19,10 +19,10 @@ export default async function Expenses({ searchParams }) {
   return (
     <>
       <h1>Expenses</h1>
-      <div className="card row" style={{ marginBottom: 14 }}>
-        <div><label>Month</label><input type="month" name="month" defaultValue={month} onChange={e => window.location.search = `?month=${e.target.value}`} /></div>
-        <div><button className="btn sec" onClick={() => window.location.href = `/expenses?month=${month}`}>Reload</button></div>
-      </div>
+           <form method="get" className="card row" style={{ marginBottom: 14 }}>
+        <div><label>Month</label><input type="month" name="month" defaultValue={month} /></div>
+        <div style={{ alignSelf: "end" }}><button className="btn sec" type="submit">Apply</button></div>
+      </form>
 
       <div className="grid" style={{ marginBottom: 14 }}>
         {(Object.keys(catStats) || []).map(cat => (
