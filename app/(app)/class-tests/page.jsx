@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/dates";
-import { generateGroupTest } from "./actions";
+import { generateGroupTest, createManualTest } from "./actions";
 import SubmitButton from "@/components/SubmitButton";
 
 export default async function ClassTests({ searchParams }) {
@@ -50,22 +50,41 @@ export default async function ClassTests({ searchParams }) {
       )}
 
       {topicRows.length > 0 && (
-        <form className="card" action={generateGroupTest}>
-          <h2>New test: {clsName} · {subName}</h2>
-          <p className="muted">Tick the topics to include. Questions come from your approved worksheets first; if none are saved yet, the AI writes fresh ones.</p>
-          <input type="hidden" name="class_id" value={clsId} />
-          <input type="hidden" name="subject_id" value={subjectId} />
-          <div className="checks" style={{ margin: "8px 0" }}>
-            {topicRows.map((t) => (
-              <label key={t.id}><input type="checkbox" name="topic_ids" value={t.id} /> {t.sequence}. {t.name}</label>
-            ))}
-          </div>
-          <div className="row">
-            <div><label>Date</label><input type="date" name="date" defaultValue={todayIST()} /></div>
-            <div><label>Questions</label><input type="number" name="count" min="5" max="20" defaultValue={10} /></div>
-          </div>
-          <div style={{ marginTop: 12 }}><SubmitButton pendingText="Creating test… (up to a minute if the AI writes questions)">Generate test paper</SubmitButton></div>
-        </form>
+        <>
+          <form className="card" action={generateGroupTest}>
+            <h2>AI-generated test: {clsName} · {subName}</h2>
+            <p className="muted">Tick topics → AI reuses your approved questions; if none, it writes fresh ones.</p>
+            <input type="hidden" name="class_id" value={clsId} />
+            <input type="hidden" name="subject_id" value={subjectId} />
+            <input type="hidden" name="mode" value="ai" />
+            <div className="checks" style={{ margin: "8px 0" }}>
+              {topicRows.map((t) => (
+                <label key={t.id}><input type="checkbox" name="topic_ids" value={t.id} /> {t.sequence}. {t.name}</label>
+              ))}
+            </div>
+            <div className="row">
+              <div><label>Date</label><input type="date" name="date" defaultValue={todayIST()} /></div>
+              <div><label>Questions</label><input type="number" name="count" min="5" max="20" defaultValue={10} /></div>
+            </div>
+            <div><label>Total marks (e.g., 15 questions = 50 marks)</label><input type="number" name="total_marks" min="1" max="200" defaultValue={10} /></div>
+            <div style={{ marginTop: 12 }}><SubmitButton pendingText="Creating test… (AI may take up to a minute)">Generate with AI</SubmitButton></div>
+          </form>
+
+          <hr style={{ margin: "16px 0" }} />
+          <form className="card" action={createManualTest}>
+            <h2>Manual/blank test: {clsName} · {subName}</h2>
+            <p className="muted">No AI — blank template. Fill questions by hand after printing. Useful for power cuts or offline tests.</p>
+            <input type="hidden" name="class_id" value={clsId} />
+            <input type="hidden" name="subject_id" value={subjectId} />
+            <input type="hidden" name="mode" value="manual" />
+            <div className="row">
+              <div><label>Date</label><input type="date" name="date" defaultValue={todayIST()} /></div>
+              <div><label>Questions</label><input type="number" name="count" min="1" max="30" defaultValue={10} /></div>
+            </div>
+            <div><label>Total marks</label><input type="number" name="total_marks" min="1" max="200" defaultValue={10} /></div>
+            <div style={{ marginTop: 12 }}><SubmitButton pendingText="Creating blank test…">Create blank test</SubmitButton></div>
+          </form>
+        </>
       )}
 
       <div className="card">

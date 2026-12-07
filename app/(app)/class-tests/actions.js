@@ -15,6 +15,7 @@ export async function generateGroupTest(formData) {
   const subjectId = String(formData.get("subject_id") || "");
   const topicIds = [...new Set(formData.getAll("topic_ids").map(String))];
   const count = Math.min(20, Math.max(5, Number(formData.get("count")) || 10));
+  const totalMarks = Math.max(1, Number(formData.get("total_marks")) || count);
   const date = String(formData.get("date") || "") || todayIST();
   const back = `/class-tests?class=${classId || ""}&subject=${subjectId}`;
   if (!classId || !subjectId) redirect(back + "&error=" + encodeURIComponent("Choose a class and subject"));
@@ -78,6 +79,7 @@ export async function generateGroupTest(formData) {
     student_id: null, subject_id: subjectId, topic_id: topics[0].id,
     kind: "weekly_test", title, worksheet_date: date, status: "assigned",
     mode: "practice", difficulty: 2, teaching_note: teachingNote,
+    total_marks: totalMarks,
   }).select("id").single();
   if (we) redirect(back + "&error=" + encodeURIComponent(we.message));
 
@@ -90,6 +92,49 @@ export async function generateGroupTest(formData) {
   redirect(`/class-tests/${w.id}`);
 }
 
+// Create a manual/blank class test (no AI, blank template for hand-writing questions)
+export async function createManualTest(formData) {
+  const supabase = createClient();
+  const classId = Number(formData.get("class_id"));
+  const subjectId = String(formData.get("subject_id") || "");
+  const count = Math.min(30, Math.max(1, Number(formData.get("count")) || 10));
+  const totalMarks = Math.max(1, Number(formData.get("total_marks")) || 10);
+  const date = String(formData.get("date") || "") || todayIST();
+  const back = `/class-tests?class=${classId || ""}&subject=${subjectId}`;
+  if (!classId || !subjectId) redirect(back + "&error=" + encodeURIComponent("Choose a class and subject"));
+
+  const [{ data: cls }, { data: sub }] = await Promise.all([
+    supabase.from("classes").select("id,name").eq("id", classId).single(),
+    supabase.from("subjects").select("id,name").eq("id", subjectId).single(),
+  ]);
+  if (!cls || !sub) redirect(back + "&error=" + encodeURIComponent("Class or subject not found"));
+
+  const title = `Manual Test — ${cls.name} · ${sub.name}`;
+  const { data: w, error: we } = await supabase.from("worksheets").insert({
+    student_id: null, subject_id: subjectId, topic_id: null,
+    kind: "weekly_test", title, worksheet_date: date, status: "assigned",
+    mode: "manual", difficulty: 1, total_marks: totalMarks,
+  }).select("id").single();
+  if (we) redirect(back + "&error=" + encodeURIComponent(we.message));
+
+  // Create blank question rows (teacher fills in by hand)
+  const blankQuestions = [];
+  for (let i = 1; i <= count; i++) {
+    blankQuestions.push({
+      worksheet_id: w.id,
+      position: i,
+      content: { type: "write", prompt: `Q${i}. _______________________________________`, answer: "" },
+      answer: "",
+    });
+  }
+  await supabase.from("worksheet_questions").insert(
+    blankQuestions.map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q.content, answer: q.answer }))
+  );
+
+  revalidatePath("/class-tests"); revalidatePath("/");
+  redirect(`/class-tests/${w.id}`);
+}
+
 // Delete a group test and its worksheet (draft or assigned)
 export async function deleteGroupTest(worksheetId) {
   const supabase = createClient();
@@ -97,17 +142,20 @@ export async function deleteGroupTest(worksheetId) {
   redirect("/class-tests");
 }
 
-// Save marks for a group test: one number per student (obtained out of question count).
+// Save marks for a group test: one number per student (obtained out of worksheet's total_marks).
 // Upserts class_test_marks and records weekly-test style results per student for reports.
 export async function saveGroupMarks(worksheetId, formData) {
   const supabase = createClient();
   const back = `/class-tests/${worksheetId}`;
-  const { data: w } = await supabase.from("worksheets").select("id,subject_id,worksheet_date,title").eq("id", worksheetId).single();
+  const { data: w } = await supabase.from("worksheets").select("id,subject_id,worksheet_date,title,total_marks").eq("id", worksheetId).single();
   if (!w) redirect(back + "?error=" + encodeURIComponent("Test not found"));
 
   const { data: qs } = await supabase.from("worksheet_questions").select("id").eq("worksheet_id", worksheetId);
-  const total = (qs || []).length;
-  if (!total) redirect(back + "?error=" + encodeURIComponent("Test has no questions"));
+  const questionCount = (qs || []).length;
+  if (!questionCount) redirect(back + "?error=" + encodeURIComponent("Test has no questions"));
+
+  // Use total_marks from worksheet (fallback to question count for backward compat)
+  const total = w.total_marks || questionCount;
 
   const rows = [];
   for (const [k, v] of formData.entries()) {

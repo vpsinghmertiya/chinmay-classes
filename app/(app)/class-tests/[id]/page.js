@@ -45,13 +45,13 @@ export default async function GroupTestPage({ params, searchParams }) {
       </div>
 
       <div className="card noprint">
-        <h2>Marks (enter total obtained per student, out of {questions.length})</h2>
+        <h2>Marks (enter total obtained per student, out of {w.total_marks || questions.length})</h2>
         {(students || []).length === 0 && <p className="muted">No active students in this class.</p>}
         <form action={saveGroupMarks.bind(null, w.id)}>
           {(students || []).map((s) => (
             <div key={s.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
               <span style={{ flex: 1 }}>{s.name}</span>
-              <input style={{ width: 110 }} type="number" min="0" max={questions.length} step="any"
+              <input style={{ width: 110 }} type="number" min="0" max={w.total_marks || questions.length} step="any"
                 name={`m_${s.id}`} placeholder="—"
                 defaultValue={markByStudent[s.id]?.marks_obtained ?? ""} />
             </div>
