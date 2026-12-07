@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/dates";
+import { nextMonthStart } from "@/lib/fees";
 import { addExpense, deleteExpense } from "./actions";
 
 export default async function Expenses({ searchParams }) {
@@ -7,7 +8,7 @@ export default async function Expenses({ searchParams }) {
   const month = /^\d{4}-\d{2}$/.test(searchParams?.month || "") ? searchParams.month : todayIST().slice(0, 7);
   const [{ data: categories }, { data: expenses }] = await Promise.all([
     supabase.from("expenses").select("category").order("category"),
-    supabase.from("expenses").select("*").eq("expense_date", month + "-01").order("expense_date", { ascending: false }),
+    supabase.from("expenses").select("*").gte("expense_date", month + "-01").lt("expense_date", nextMonthStart(month)).order("expense_date", { ascending: false }),
   ]);
 
   const uniqueCategories = [...new Set((categories || []).map(c => c.category))];

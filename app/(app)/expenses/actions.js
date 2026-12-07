@@ -13,9 +13,9 @@ export async function addExpense(formData) {
   const description = String(formData.get("description") || "").trim();
   const back = `/expenses?month=${expenseDate.slice(0, 7)}`;
 
-  if (!category) redirect(back + "?error=" + encodeURIComponent("Category required"));
-  if (!(amount > 0)) redirect(back + "?error=" + encodeURIComponent("Amount must be > 0"));
-  if (!["cash", "upi", "bank", "other"].includes(method)) redirect(back + "?error=" + encodeURIComponent("Invalid method"));
+  if (!category) redirect(back + "&error=" + encodeURIComponent("Category required"));
+  if (!(amount > 0)) redirect(back + "&error=" + encodeURIComponent("Amount must be > 0"));
+  if (!["cash", "upi", "bank", "other"].includes(method)) redirect(back + "&error=" + encodeURIComponent("Invalid method"));
 
   const { error } = await supabase.from("expenses").insert({
     category, amount, expense_date: expenseDate, payment_method: method, description,
