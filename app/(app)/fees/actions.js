@@ -54,9 +54,13 @@ export async function allocatePayment(paymentId) {
 
   // Handle advance amount
   if ((payment.advance_amount || 0) > 0) {
+    const dueMonth = new Date(payment.paid_on);
+    dueMonth.setDate(1);
+    dueMonth.setHours(0, 0, 0, 0);
+    const dueMonthStr = dueMonth.toISOString().slice(0, 10);
     const { error } = await supabase.from("monthly_dues").upsert({
       student_id: payment.student_id,
-      due_month: date_trunc('month', payment.paid_on)::date,
+      due_month: dueMonthStr,
       amount: payment.advance_amount,
       status: 'advance'
     }, { onConflict: 'student_id,due_month' });
