@@ -33,18 +33,19 @@ export default async function Fees({ searchParams }) {
       {searchParams?.error && <div className="err">{searchParams.error}</div>}
       {searchParams?.saved && <div className="card" style={{ background: "#ecfdf3", padding: 8 }}>Saved.</div>}
 
-      <div className="card row" style={{ marginBottom: 14 }}>
-        <div><label>Month</label><input type="month" name="month" defaultValue={month} onChange={e => window.location.search = `?month=${e.target.value}&tab=${tab}`} /></div>
+      <form method="get" className="card row" style={{ marginBottom: 14 }}>
+        <div><label>Month</label><input type="month" name="month" defaultValue={month} /></div>
         <div><label>View</label>
-          <select name="tab" onChange={e => window.location.search = `?month=${month}&tab=${e.target.value}`} defaultValue={tab}>
+          <select name="tab" defaultValue={tab}>
             <option value="dues">Dues Ledger</option>
             <option value="payments">Payments</option>
             <option value="advances">Advances</option>
             <option value="config">Settings</option>
           </select>
         </div>
-        <div><label>Show</label><select name="due" onChange={e => window.location.search = `?month=${month}&tab=${tab}&due=${e.target.value}`} defaultValue={onlyDue ? "1" : ""}><option value="">Everyone</option><option value="1">Only unpaid / part paid</option></select></div>
-      </div>
+        <div><label>Show</label><select name="due" defaultValue={onlyDue ? "1" : ""}><option value="">Everyone</option><option value="1">Only unpaid / part paid</option></select></div>
+        <div style={{ alignSelf: "end" }}><button className="btn sec" type="submit">Apply</button></div>
+      </form>
 
       <div className="grid" style={{ marginBottom: 14 }}>
         <div className="card stat"><b>{rupee(Number(due) || 0)}</b><span>Total Dues</span></div>
@@ -59,11 +60,11 @@ export default async function Fees({ searchParams }) {
           {rows.map((r) => (
             <div className="card" key={r.id || r.s.id}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <span><b>{r.s?.name || r.s?.name}</b> <span className="muted">{r.s?.classes?.name || ""}</span><br />
+                <span><b>{r.s?.name}</b> <span className="muted">{r.s?.classes?.name || ""}</span><br />
                   <span className="muted">Due {rupee(r.amount || 0)} · Paid {rupee(r.paid || 0)}{r.balance > 0 ? ` · Balance ${rupee(r.balance)}` : ""}</span></span>
                 <span className="tag" style={{ background: "#0000", border: `1px solid ${FEE_COLOR[r.status]}`, color: FEE_COLOR[r.status], alignSelf: "start" }}>{FEE_LABEL[r.status]}</span>
               </div>
-              <form action={addPayment.bind(null, r.s?.id || r.s?.id, todayIST().slice(0,7))} style={{ marginTop: 8 }}>
+              <form action={addPayment.bind(null, r.s?.id, todayIST().slice(0,7))} style={{ marginTop: 8 }}>
                 <input type="hidden" name="advance_amount" value="0" />
                 <div className="row">
                   <div><label>Amount (₹)</label><input name="amount" type="number" min="1" step="any" defaultValue={r.balance || ""} required /></div>
