@@ -45,6 +45,7 @@ export async function addPayment(studentId, month, formData) {
 }
 
 // Allocate payment to oldest dues first
+// Allocate payment to oldest dues first
 export async function allocatePayment(paymentId) {
   const supabase = createClient();
   const { data: payment } = await supabase.from("fee_payments").select("*").eq("id", paymentId).single();
@@ -91,7 +92,7 @@ export async function allocatePayment(paymentId) {
     } else if (due.status === "partial") {
       // For simplicity, treat partial as needing remaining balance
       const { data: allocs } = await supabase.from("payment_allocations").select("amount").eq("monthly_due_id", due.id);
-      const paidSoFar = (allocs || []).reduce((a, b) => a + Number(b.amount), 0);
+      const paidSoFar = (allocs || []).reduce((a, b) => a + Number(b.amount), 0);  // Note: (a, b) not (a, a)
       const remainingDue = Number(due.amount) - paidSoFar;
       if (remaining >= remainingDue) {
         await supabase.from("payment_allocations").insert({ payment_id: payment.id, monthly_due_id: due.id, amount: remainingDue });
@@ -104,6 +105,23 @@ export async function allocatePayment(paymentId) {
     }
     if (remaining <= 0) break;
   }
+
+  // Remaining becomes advance for next month
+  if (remaining > 0) {
+    const nextMonth = new Date(payment.paid_on);
+    nextMonth.setMonth(nextMonth.getMonth() + 1);
+    const nextMonthStr = nextMonth.toISOString().slice(0, 7) + "-01";
+    await supabase.from("monthly_dues").upsert({
+      student_id: payment.student_id,
+      due_month: nextMonthStr,
+      amount: remaining,
+      status: "advance"
+    }, { onConflict: "student_id,due_month" });
+  }
+
+  revalidatePath("/fees");
+  revalidatePath("/");
+}
 
   // Remaining becomes advance for next month
   if (remaining > 0) {
