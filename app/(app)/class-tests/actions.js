@@ -89,7 +89,7 @@ export async function generateGroupTest(formData) {
   if (qe) { await supabase.from("worksheets").delete().eq("id", w.id); redirect(back + "&error=" + encodeURIComponent(qe.message)); }
 
   revalidatePath("/class-tests"); revalidatePath("/");
-  redirect(`/class-tests/${w.id}`);
+  redirect(`/class-tests/${w.id}?class=${classId}`);
 }
 
 // Create a manual/blank class test (no AI, blank template for hand-writing questions)
@@ -132,7 +132,7 @@ export async function createManualTest(formData) {
   );
 
   revalidatePath("/class-tests"); revalidatePath("/");
-  redirect(`/class-tests/${w.id}`);
+  redirect(`/class-tests/${w.id}?class=${classId}`);
 }
 
 // Delete a group test and its worksheet (draft or assigned)

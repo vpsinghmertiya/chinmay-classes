@@ -17,9 +17,8 @@ export default async function GroupTestPage({ params, searchParams }) {
   const { data: qs } = await supabase.from("worksheet_questions").select("*").eq("worksheet_id", w.id).order("position");
   const questions = (qs || []).map((q) => q.content);
 
-  // Students of this class (via topic's class) for the marks table
-  const { data: clsTopic } = await supabase.from("topics").select("class_id").eq("id", w.topic_id).maybeSingle();
-  const classId = clsTopic?.class_id;
+  // Students of this class: for AI tests use topic's class, for manual tests use URL param
+  const classId = searchParams?.class ? Number(searchParams.class) : (w.topic_id ? (await supabase.from("topics").select("class_id").eq("id", w.topic_id).maybeSingle()).data?.class_id : null);
   const { data: students } = classId != null
     ? await supabase.from("students").select("id,name").eq("class_id", classId).eq("active", true).order("name")
     : { data: [] };
