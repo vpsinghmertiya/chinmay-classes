@@ -88,7 +88,29 @@ export default async function Fees({ searchParams }) {
       {tab === "payments" && (
         <div className="card">
           <h2>Payments this month</h2>
-          {/* Payment list with receipt print/reverse buttons */}
+          {(payments || []).length === 0 && <p className="muted">No payments recorded for {month}. Add them from the Dues Ledger tab.</p>}
+          {(payments || []).map((p) => {
+            const student = (students || []).find((s) => s.id === p.student_id);
+            const adv = Number(p.advance_amount || 0);
+            return (
+              <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
+                <span>
+                  <b>{student?.name || "Unknown student"}</b>
+                  <br />
+                  <span className="muted">
+                    {p.paid_on} · {rupee(p.amount)} · {p.method}
+                    {p.receipt_number ? ` · ${p.receipt_number}` : ""}
+                    {adv > 0 ? ` · Advance ${rupee(adv)}` : ""}
+                  </span>
+                  {p.note ? <br /> : null}
+                  {p.note ? <span className="muted">{p.note}</span> : null}
+                </span>
+                <form action={reversePayment.bind(null, p.id, month)} style={{ flexShrink: 0 }}>
+                  <button className="btn sec" style={{ padding: "6px 12px" }}>↩ Reverse</button>
+                </form>
+              </div>
+            );
+          })}
         </div>
       )}
 

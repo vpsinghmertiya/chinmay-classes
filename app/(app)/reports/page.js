@@ -20,8 +20,8 @@ export default async function Reports({ searchParams }) {
 
       <div className="card">
         <h2>Academic Reports</h2>
-        <p className="muted">Per-student academic progress with charts and recommendations</p>
-        <Link className="btn" href="/reports/academic">View Academic Reports</Link>
+        <p className="muted">Per-student progress reports with charts and recommendations — open any student's profile and tap "Report".</p>
+        <Link className="btn" href="/students">Go to Students</Link>
       </div>
 
       <div className="card">
@@ -52,10 +52,9 @@ export default async function Reports({ searchParams }) {
       <div className="card">
         <h2>Printable Reports</h2>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-          <Link className="btn sec" href="/reports/academic">Student Academic Reports (PDF)</Link>
-          <Link className="btn sec" href="/reports/fees">Student Fee Reports (PDF)</Link>
-          <Link className="btn sec" href="/reports/class-summary">Class Fee Summary (PDF)</Link>
+          <Link className="btn sec" href="/reports/class-summary">Class Fee Summary (Printable)</Link>
         </div>
+        <p className="muted" style={{ marginTop: 10 }}>Per-student fee and academic reports are available inside each student's profile.</p>
       </div>
     </>
   );
