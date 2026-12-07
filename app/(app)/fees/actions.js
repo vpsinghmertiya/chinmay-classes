@@ -45,14 +45,10 @@ export async function addPayment(studentId, month, formData) {
 }
 
 // Allocate payment to oldest dues first
-// Allocate payment to oldest dues first
-// Allocate payment to oldest dues first
 export async function allocatePayment(paymentId) {
   const supabase = createClient();
   const { data: payment } = await supabase.from("fee_payments").select("*").eq("id", paymentId).single();
   if (!payment) return;
-
-  const remainingInitial = payment.amount - (payment.advance_amount || 0);
 
   // Handle advance amount
   if ((payment.advance_amount || 0) > 0) {
@@ -60,7 +56,7 @@ export async function allocatePayment(paymentId) {
     dueMonth.setDate(1);
     dueMonth.setHours(0, 0, 0, 0);
     const dueMonthStr = dueMonth.toISOString().slice(0, 10);
-    const { error } = await supabase.from("monthly_dues").upsert({
+    await supabase.from("monthly_dues").upsert({
       student_id: payment.student_id,
       due_month: dueMonthStr,
       amount: payment.advance_amount,
@@ -68,7 +64,7 @@ export async function allocatePayment(paymentId) {
     }, { onConflict: 'student_id,due_month' });
   }
 
-  let remaining = remainingInitial;
+  let remaining = payment.amount - (payment.advance_amount || 0);
 
   // Allocate to oldest unpaid/partial/overdue dues
   const { data: dues } = await supabase
@@ -91,6 +87,7 @@ export async function allocatePayment(paymentId) {
         remaining = 0;
       }
     } else if (due.status === "partial") {
+      // Pay off the remaining balance of a partially-paid due
       const { data: allocs } = await supabase.from("payment_allocations").select("amount").eq("monthly_due_id", due.id);
       const paidSoFar = (allocs || []).reduce((a, b) => a + Number(b.amount), 0);
       const remainingDue = Number(due.amount) - paidSoFar;
@@ -105,99 +102,6 @@ export async function allocatePayment(paymentId) {
     }
     if (remaining <= 0) break;
   }
-
-  // Remaining becomes advance for next month
-  if (remaining > 0) {
-    const nextMonth = new Date(payment.paid_on);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
-    const nextMonthStr = nextMonth.toISOString().slice(0, 7) + "-01";
-    await supabase.from("monthly_dues").upsert({
-      student_id: payment.student_id,
-      due_month: nextMonthStr,
-      amount: remaining,
-      status: "advance"
-    }, { onConflict: "student_id,due_month" });
-  }
-
-  revalidatePath("/fees");
-  revalidatePath("/");
-}
-export async function allocatePayment(paymentId) {
-  const supabase = createClient();
-  const { data: payment } = await supabase.from("fee_payments").select("*").eq("id", paymentId).single();
-  if (!payment) return;
-
-  const remainingInitial = payment.amount - (payment.advance_amount || 0);
-
-  // Handle advance amount
-  if ((payment.advance_amount || 0) > 0) {
-    const dueMonth = new Date(payment.paid_on);
-    dueMonth.setDate(1);
-    dueMonth.setHours(0, 0, 0, 0);
-    const dueMonthStr = dueMonth.toISOString().slice(0, 10);
-    const { error } = await supabase.from("monthly_dues").upsert({
-      student_id: payment.student_id,
-      due_month: dueMonthStr,
-      amount: payment.advance_amount,
-      status: 'advance'
-    }, { onConflict: 'student_id,due_month' });
-  }
-
-  let remaining = remainingInitial;
-
-  // Allocate to oldest unpaid/partial/overdue dues
-  const { data: dues } = await supabase
-    .from("monthly_dues")
-    .select("*")
-    .eq("student_id", payment.student_id)
-    .in("status", ["unpaid", "partial", "overdue"])
-    .order("due_month", { ascending: true });
-
-  for (const due of (dues || [])) {
-    if (remaining <= 0) break;
-    if (due.status === "unpaid") {
-      if (remaining >= due.amount) {
-        await supabase.from("payment_allocations").insert({ payment_id: payment.id, monthly_due_id: due.id, amount: due.amount });
-        await supabase.from("monthly_dues").update({ status: "paid" }).eq("id", due.id);
-        remaining -= due.amount;
-      } else {
-        await supabase.from("payment_allocations").insert({ payment_id: payment.id, monthly_due_id: due.id, amount: remaining });
-        await supabase.from("monthly_dues").update({ status: "partial" }).eq("id", due.id);
-        remaining = 0;
-      }
-    } else if (due.status === "partial") {
-      // For simplicity, treat partial as needing remaining balance
-      const { data: allocs } = await supabase.from("payment_allocations").select("amount").eq("monthly_due_id", due.id);
-      const paidSoFar = (allocs || []).reduce((a, b) => a + Number(b.amount), 0);  // Note: (a, b) not (a, a)
-      const remainingDue = Number(due.amount) - paidSoFar;
-      if (remaining >= remainingDue) {
-        await supabase.from("payment_allocations").insert({ payment_id: payment.id, monthly_due_id: due.id, amount: remainingDue });
-        await supabase.from("monthly_dues").update({ status: "paid" }).eq("id", due.id);
-        remaining -= remainingDue;
-      } else {
-        await supabase.from("payment_allocations").insert({ payment_id: payment.id, monthly_due_id: due.id, amount: remaining });
-        remaining = 0;
-      }
-    }
-    if (remaining <= 0) break;
-  }
-
-  // Remaining becomes advance for next month
-  if (remaining > 0) {
-    const nextMonth = new Date(payment.paid_on);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
-    const nextMonthStr = nextMonth.toISOString().slice(0, 7) + "-01";
-    await supabase.from("monthly_dues").upsert({
-      student_id: payment.student_id,
-      due_month: nextMonthStr,
-      amount: remaining,
-      status: "advance"
-    }, { onConflict: "student_id,due_month" });
-  }
-
-  revalidatePath("/fees");
-  revalidatePath("/");
-}
 
   // Remaining becomes advance for next month
   if (remaining > 0) {
@@ -271,7 +175,7 @@ export async function printReceipt(paymentId) {
 
   // Store receipt for re-printing
   const receiptData = {
-    receipt_number: payment.receipt_number || `${cfg?.receipt_prefix || "RCPT"}${String(Date.now()).slice(-6)}`,
+    receipt_number: payment.receipt_number || `${prefix}${String(Date.now()).slice(-6)}`,
     date: payment.paid_on,
     student: payment.students?.name,
     class: payment.students?.classes?.name,
