@@ -50,15 +50,13 @@ export async function allocatePayment(paymentId) {
   const { data: payment } = await supabase.from("fee_payments").select("*").eq("id", paymentId).single();
   if (!payment) return;
 
-  const remainingInitial = payment.amount - (payment.advance_amount || 0);
-
   // Handle advance amount
   if ((payment.advance_amount || 0) > 0) {
     const dueMonth = new Date(payment.paid_on);
     dueMonth.setDate(1);
     dueMonth.setHours(0, 0, 0, 0);
     const dueMonthStr = dueMonth.toISOString().slice(0, 10);
-    const { error } = await supabase.from("monthly_dues").upsert({
+    await supabase.from("monthly_dues").upsert({
       student_id: payment.student_id,
       due_month: dueMonthStr,
       amount: payment.advance_amount,
@@ -66,7 +64,7 @@ export async function allocatePayment(paymentId) {
     }, { onConflict: 'student_id,due_month' });
   }
 
-  let remaining = remainingInitial;
+  let remaining = payment.amount - (payment.advance_amount || 0);
 
   // Allocate to oldest unpaid/partial/overdue dues
   const { data: dues } = await supabase
@@ -89,7 +87,7 @@ export async function allocatePayment(paymentId) {
         remaining = 0;
       }
     } else if (due.status === "partial") {
-      // For simplicity, treat partial as needing remaining balance
+      // Pay off the remaining balance of a partially-paid due
       const { data: allocs } = await supabase.from("payment_allocations").select("amount").eq("monthly_due_id", due.id);
       const paidSoFar = (allocs || []).reduce((a, b) => a + Number(b.amount), 0);
       const remainingDue = Number(due.amount) - paidSoFar;
@@ -177,7 +175,7 @@ export async function printReceipt(paymentId) {
 
   // Store receipt for re-printing
   const receiptData = {
-    receipt_number: payment.receipt_number || `${cfg?.receipt_prefix || "RCPT"}${String(Date.now()).slice(-6)}`,
+    receipt_number: payment.receipt_number || `${prefix}${String(Date.now()).slice(-6)}`,
     date: payment.paid_on,
     student: payment.students?.name,
     class: payment.students?.classes?.name,

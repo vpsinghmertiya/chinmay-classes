@@ -66,11 +66,11 @@ export default async function Fees({ searchParams }) {
           {rows.map((r) => (
             <div className="card" key={r.id || r.s.id}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <span><b>{r.s?.name || r.s?.name}</b> <span className="muted">{r.s?.classes?.name || ""}</span><br />
+                <span><b>{r.s?.name}</b> <span className="muted">{r.s?.classes?.name || ""}</span><br />
                   <span className="muted">Due {rupee(r.amount || 0)} · Paid {rupee(r.paid || 0)}{r.balance > 0 ? ` · Balance ${rupee(r.balance)}` : ""}</span></span>
                 <span className="tag" style={{ background: "#0000", border: `1px solid ${FEE_COLOR[r.status]}`, color: FEE_COLOR[r.status], alignSelf: "start" }}>{FEE_LABEL[r.status]}</span>
               </div>
-              <form action={addPayment.bind(null, r.s?.id || r.s?.id, todayIST().slice(0,7))} style={{ marginTop: 8 }}>
+              <form action={addPayment.bind(null, r.s?.id, todayIST().slice(0,7))} style={{ marginTop: 8 }}>
                 <input type="hidden" name="advance_amount" value="0" />
                 <div className="row">
                   <div><label>Amount (₹)</label><input name="amount" type="number" min="1" step="any" defaultValue={r.balance || ""} required /></div>
