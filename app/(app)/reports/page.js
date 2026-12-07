@@ -1,46 +1,62 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { breakdown } from "@/lib/report";
+import { exportStudents, exportFees, exportExpenses, exportAll } from "./actions";
+import Link from "next/link";
 
 export default async function Reports({ searchParams }) {
   const supabase = createClient();
-  const cls = searchParams?.class ?? "";
-  let q = supabase.from("students").select("id,name,class_id,classes(name),student_subjects(subjects(id,name))").eq("active", true).order("name");
-  if (cls !== "") q = q.eq("class_id", Number(cls));
-  const [{ data: classes }, { data: students }, { data: topics }, { data: prog }] = await Promise.all([
-    supabase.from("classes").select("*").order("sort_order"),
-    q,
-    supabase.from("topics").select("id,class_id,subject_id"),
-    supabase.from("student_topic_progress").select("student_id,topic_id,status"),
+  const [{ data: students }, { data: dues }] = await Promise.all([
+    supabase.from("students").select("id", { count: "exact", head: true }).eq("active", true),
+    supabase.from("monthly_dues").select("id", { count: "exact", head: true }),
   ]);
-  const byStudent = {};
-  (prog || []).forEach((p) => { (byStudent[p.student_id] ||= {})[p.topic_id] = p; });
+
   return (
     <>
-      <h1>Progress overview</h1>
-      <form className="card row" method="get">
-        <div><label>Class</label><select name="class" defaultValue={cls}><option value="">All</option>{(classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-        <div><button className="btn sec" style={{ width: "100%" }}>Filter</button></div>
-      </form>
-      {(students || []).length === 0 && <div className="card"><p className="muted">No students found.</p></div>}
-      {(students || []).map((s) => (
-        <div className="card" key={s.id}>
-          <Link href={`/students/${s.id}/report`}><b>{s.name}</b></Link> <span className="muted">{s.classes?.name}</span>
-          {(s.student_subjects || []).map((x) => x.subjects).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)).map((sub) => {
-            const t = (topics || []).filter((x) => x.class_id === s.class_id && x.subject_id === sub.id);
-            const b = breakdown(t, byStudent[s.id] || {});
-            const pct = b.total ? Math.round((100 * b.learned) / b.total) : 0;
-            return (
-              <div key={sub.id} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-                <span style={{ width: 110, fontSize: 14 }}>{sub.name}</span>
-                <div style={{ flex: 1, height: 10, background: "#eef0f3", borderRadius: 5, overflow: "hidden" }}><div style={{ width: `${pct}%`, height: "100%", background: "#12805c" }} /></div>
-                <span className="muted" style={{ width: 80, textAlign: "right" }}>{b.learned}/{b.total}</span>
-                {b.needs_practice + b.not_learned > 0 && <span className="tag" style={{ background: "#fffaeb", color: "#b54708" }}>{b.needs_practice + b.not_learned} revise</span>}
-              </div>
-            );
-          })}
+      <h1>Reports & Exports</h1>
+
+      <div className="grid" style={{ marginBottom: 14 }}>
+        <div className="card stat"><b>{students?.count ?? 0}</b><span>Active students</span></div>
+        <div className="card stat"><b>{dues?.count ?? 0}</b><span>Fee records</span></div>
+      </div>
+
+      <div className="card">
+        <h2>Academic Reports</h2>
+        <p className="muted">Per-student academic progress with charts and recommendations</p>
+        <Link className="btn" href="/reports/academic">View Academic Reports</Link>
+      </div>
+
+      <div className="card">
+        <h2>Data Exports</h2>
+        <p className="muted">Download data for backup or external analysis</p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
+          <form action={exportStudents} style={{ display: "inline" }}>
+            <input type="hidden" name="format" value="csv" />
+            <button className="btn sec" type="submit">Export Students (CSV)</button>
+          </form>
+          <form action={exportStudents} style={{ display: "inline" }}>
+            <input type="hidden" name="format" value="json" />
+            <button className="btn sec" type="submit">Export Students (JSON)</button>
+          </form>
+          <form action={exportFees} style={{ display: "inline" }}>
+            <input type="hidden" name="format" value="csv" />
+            <button className="btn sec" type="submit">Export Fees (CSV)</button>
+          </form>
+          <form action={exportExpenses} style={{ display: "inline" }}>
+            <button className="btn sec" type="submit">Export Expenses (CSV)</button>
+          </form>
+          <form action={exportAll} style={{ display: "inline" }}>
+            <button className="btn" type="submit">Full Backup (JSON)</button>
+          </form>
         </div>
-      ))}
+      </div>
+
+      <div className="card">
+        <h2>Printable Reports</h2>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+          <Link className="btn sec" href="/reports/academic">Student Academic Reports (PDF)</Link>
+          <Link className="btn sec" href="/reports/fees">Student Fee Reports (PDF)</Link>
+          <Link className="btn sec" href="/reports/class-summary">Class Fee Summary (PDF)</Link>
+        </div>
+      </div>
     </>
   );
 }
