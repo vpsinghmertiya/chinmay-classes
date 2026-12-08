@@ -22,7 +22,6 @@ export default async function MarkTest({ params, searchParams }) {
     : { data: null };
   const questions = (qs || []).map((q) => q.content);
 
-  // Group questions by subject (via question_bank → topic → subject)
   const groups = {};
   (qs || []).forEach((q) => {
     const g = q.question_bank?.topics;
@@ -37,76 +36,130 @@ export default async function MarkTest({ params, searchParams }) {
   const meta = {
     title: "Weekly Assessment Test", studentName: t.students?.name || "", className: t.students?.classes?.name || "",
     subjectName: subjectGroups.map(([, g]) => g.name).join(", ") || "Mixed",
-    date: t.week_end, topicName: "This week's topics", note: null,
+    date: t.week_end, topicName: "This week's topics",
   };
   const pages = paginate(questions, false);
 
   return (
     <>
-      <p className="noprint"><Link href="/tests">← Weekly tests</Link></p>
-      {searchParams?.error && <div className="err noprint">{searchParams.error}</div>}
-      {searchParams?.saved && <div className="card noprint" style={{ background: "#ecfdf3", padding: 8 }}>Marks saved.</div>}
+      <p className="noprint" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
+        <a href="/tests" style={{ color: 'var(--teal)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+          Weekly tests
+        </a>
+        <span style={{ color: 'var(--text-muted)' }}>&bull;</span>
+        <span>{t.students?.name} · week {t.week_start} → {t.week_end}</span>
+      </p>
+
+      {searchParams?.saved && <div className="alert alert--success" style={{ marginBottom: 'var(--space-6)' }}>Marks saved successfully.</div>}
 
       <div className="card">
-        <h1>{t.students?.name} · week {t.week_start} → {t.week_end}</h1>
-        <p className="muted">{questions.length} questions · {Object.values(groups).map((g) => `${g.name} (${g.count})`).join(", ") || "—"}</p>
-        {questions.length === 0 && <div className="err">No questions found for this test. Delete it and generate again after approving some worksheets.</div>}
+        <h2>Questions ({questions.length})</h2>
+        <p className="text-muted">
+          {Object.values(groups).map((g) => `${g.name} (${g.count})`).join(", ") || "General"}{" "}
+          <span className="badge badge--neutral" style={{ marginLeft: 'var(--space-2)' }}>
+            {marked.length > 0 ? "Marked" : "Needs marking"}
+          </span>
+        </p>
+        {questions.length === 0 && (
+          <div className="alert alert--danger">
+            No questions found for this test. Delete it and generate again after approving some worksheets.
+          </div>
+        )}
       </div>
 
       {marked.length > 0 && (
-        <div className="card noprint">
-          <h2>Marks recorded</h2>
-          {marked.map((r) => (
-            <p key={r.id} style={{ display: "flex", justifyContent: "space-between", margin: "4px 0" }}>
-              <span>{r.subjects?.name || "Test"}</span>
-              <b>{r.marks_obtained} / {r.marks_total} ({Math.round((100 * Number(r.marks_obtained)) / Number(r.marks_total))}%)</b>
-            </p>
-          ))}
-          <form action={clearMarks.bind(null, t.id)} style={{ marginTop: 8 }}>
-            <button className="btn sec">Clear marks (re-mark)</button>
-          </form>
+        <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
+          <div className="card-header">
+            <h2 className="card-title">Marks recorded</h2>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+            {marked.map((r) => (
+              <div key={r.id} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)' }}>
+                <div>
+                  <span style={{ fontWeight: 500 }}>{r.subjects?.name || "Test"}</span>
+                  <span className="text-muted" style={{ marginLeft: 'var(--space-3)', fontSize: '0.875rem' }}>
+                    {r.marks_obtained} / {r.marks_total} ({Math.round((100 * Number(r.marks_obtained)) / Number(r.marks_total))}%)
+                  </span>
+                </div>
+                <form action={clearMarks.bind(null, t.id)}>
+                  <button type="submit" className="btn btn--outline btn--sm">Clear marks (re-mark)</button>
+                </form>
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 'var(--space-5)', display: 'flex', justifyContent: 'flex-end' }}>
+            <form action={deleteWeeklyTest.bind(null, t.id)}>
+              <button type="submit" className="btn btn--danger btn--sm" onClick={(e) => !confirm('Delete this test permanently?') && e.preventDefault()}>
+                Delete this test
+              </button>
+            </form>
+          </div>
         </div>
       )}
 
       {marked.length === 0 && questions.length > 0 && (
-        <div className="card noprint">
-          <h2>Mark the test</h2>
+        <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
+          <div className="card-header">
+            <h2 className="card-title">Mark the test</h2>
+          </div>
           <form action={markWeeklyTest.bind(null, t.id)}>
             <input type="hidden" name="subject_ids" value={subjectGroups.map(([k]) => k).join(",")} />
-            <div className="row">
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               {subjectGroups.map(([k, g]) => (
-                <div key={k}>
-                  <label>{g.name} — obtained / total</label>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <input name={`obt_${k}`} type="number" min="0" step="any" placeholder="0" required />
-                    <input name={`total_${k}`} type="number" min="1" step="any" defaultValue={g.count} required />
+                <div key={k} className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">{g.name} — obtained / total</label>
+                  <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
+                    <input name={`obt_${k}`} type="number" min="0" step="any" placeholder="0" required className="form-input" style={{ flex: 1, justifyContent: 'center', textAlign: 'center' }} />
+                    <span className="text-muted" style={{ margin: '0', flexShrink: 0 }}>/</span>
+                    <input name={`total_${k}`} type="number" min="1" step="any" defaultValue={g.count} required className="form-input" style={{ width: 80, justifyContent: 'center', textAlign: 'center' }} />
                   </div>
                 </div>
               ))}
             </div>
-            <p className="muted">Default total per subject = its question count (1 mark each). Change it if you weight differently.</p>
-            <div style={{ marginTop: 12 }}><SubmitButton pendingText="Saving marks…">Save marks</SubmitButton></div>
+
+            <p className="text-muted" style={{ marginTop: 'var(--space-4)', fontSize: '0.875rem' }}>
+              Default total per subject = its question count (1 mark each). Change it if you weight differently.
+            </p>
+
+            <div style={{ marginTop: 'var(--space-5)', display: 'flex', justifyContent: 'flex-end' }}>
+              <SubmitButton pendingText="Saving marks…" className="btn btn--primary btn--lg">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
+                  <path d="M22 11.08V12a10 10 0 0 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+                Save marks
+              </SubmitButton>
+            </div>
           </form>
         </div>
       )}
 
-      <div className="card noprint">
-        <h2>Questions (with answers)</h2>
-        {(qs || []).map((q, i) => <QuestionView key={q.id} q={q.content} n={i + 1} showAnswer />)}
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">Questions with answers</h2>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+          {(qs || []).map((q, i) => (
+            <div key={q.id} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', border: '1px solid var(--border)' }}>
+              <QuestionView q={q.content} n={i + 1} showAnswer />
+            </div>
+          ))}
+        </div>
       </div>
 
       {questions.length > 0 && (
-        <>
+        <div style={{ marginTop: 'var(--space-6)', display: 'flex', gap: 'var(--space-3)' }}>
           <PrintButton />
           <div aria-hidden style={{ position: "absolute", left: -10000, top: 0 }}>
             <PdfSheet pages={pages} meta={meta} answers={false} />
           </div>
-        </>
+        </div>
       )}
-
-      <form action={deleteWeeklyTest.bind(null, t.id)} className="noprint" style={{ marginTop: 12 }}>
-        <button className="btn danger" style={{ width: "100%" }}>Delete this test</button>
-      </form>
     </>
   );
 }
