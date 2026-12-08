@@ -146,7 +146,7 @@ export default async function Expenses({ searchParams }) {
                     <span className="text-muted">{e.payment_method}</span>
                   </div>
                   <form action={deleteExpense.bind(null, e.id)}>
-                    <button type="submit" className="btn btn--ghost btn--sm" style={{ padding: 'var(--space-1) var(--space-2)' }} onClick={(e) => !confirm('Delete this expense?') && e.preventDefault()}>
+                    <button type="submit" className="btn btn--ghost btn--sm" style={{ padding: 'var(--space-1) var(--space-2)' }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--danger)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="3 6 5 6 21 6"/>
                         <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>

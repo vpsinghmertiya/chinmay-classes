@@ -97,8 +97,6 @@ export default async function Students({ searchParams }) {
                   transition: 'background var(--transition-fast)',
                   borderBottom: '1px solid var(--border)',
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-hover)'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', marginBottom: 'var(--space-1)' }}>

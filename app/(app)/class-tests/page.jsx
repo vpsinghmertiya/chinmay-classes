@@ -10,9 +10,9 @@ const TEST_TYPES = {
 };
 
 const ICONS = {
-  "robot": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M14 12h2"/><path d="M8 12h2"/><path d="M12 8v4"/><path d="M16 12a2 2 0 0 0-2-2h-1a2 2 0 0 0-2 2v1"/></svg>,
-  "edit-3": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 13 8 13 4 7 4 7 20 17 20"/><path d="M9 14l-2-2 4-4 6-6 2-2z"/></svg>,
-  "history": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12a4 4 0 1 1 4-4 4 4 0 0 1-4 4z"/><path d="M12 8v4l2 2"/></svg>,
+  "robot": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" key="robot"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M14 12h2"/><path d="M8 12h2"/><path d="M12 8v4"/><path d="M16 12a2 2 0 0 0-2-2h-1a2 2 0 0 0-2 2v1"/></svg>,
+  "edit-3": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" key="edit-3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 13 8 13 4 7 4 7 20 17 20"/><path d="M9 14l-2-2 4-4 6-6 2-2z"/></svg>,
+  "history": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" key="history"><circle cx="12" cy="12" r="10"/><path d="M8 12a4 4 0 1 1 4-4 4 4 0 0 1-4 4z"/><path d="M12 8v4l2 2"/></svg>,
 };
 
 export default async function ClassTests({ searchParams }) {
@@ -23,7 +23,7 @@ export default async function ClassTests({ searchParams }) {
   const [{ data: classes }, { data: subjects }, { data: tests }] = await Promise.all([
     supabase.from("classes").select("id,name").order("sort_order"),
     supabase.from("subjects").select("*").order("name"),
-    supabase.from("worksheets").select("id,title,worksheet_date,kind,subjects(name)").is("student_id", null).order("created_at", { descending: true }).limit(20),
+    supabase.from("worksheets").select("id,title,worksheet_date,kind,subjects(name)").is("student_id", null).order("created_at", { descending: false }).limit(20),
   ]);
 
   let topicRows = [];
@@ -124,10 +124,6 @@ export default async function ClassTests({ searchParams }) {
               </div>
 
               <SubmitButton pendingText="Creating test… (AI may take up to a minute)" className="btn btn--primary btn--lg">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                </svg>
                 Generate with AI
               </SubmitButton>
             </form>
@@ -160,10 +156,6 @@ export default async function ClassTests({ searchParams }) {
               </div>
 
               <SubmitButton pendingText="Creating blank test…" className="btn btn--secondary btn--lg">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
-                  <path d="M2 3h20v20H2z"/>
-                  <path d="M12 8v4l2 2"/>
-                </svg>
                 Create blank test
               </SubmitButton>
             </form>
@@ -185,25 +177,12 @@ export default async function ClassTests({ searchParams }) {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 {(tests || []).map((t) => (
-                  <Link key={t.id} href={`/class-tests/${t.id}`} style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: 'var(--space-4)',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--surface-hover)',
-                    border: '1px solid var(--border)',
-                    color: 'var(--text)',
-                    textDecoration: 'none',
-                    transition: 'box-shadow var(--transition-fast), border-color var(--transition-fast)',
-                  }}
-                    onMouseEnter={(e) => { e.currentTarget.style.boxShadow = 'var(--shadow-md)'; e.currentTarget.style.borderColor = 'var(--border-strong)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; e.currentTarget.style.borderColor = 'var(--border)'; }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                  <Link key={t.id} href={`/class-tests/${t.id}`} className="card" style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontWeight: 600, fontSize: '1rem' }}>{t.title}</span>
-                      <span className="text-muted" style={{ fontSize: '0.875rem' }}>{t.worksheet_date} · {t.subjects?.name || "General"}</span>
+                      <span className="badge badge--neutral">Class test</span>
                     </div>
-                    <span className="badge badge--neutral">Class test</span>
+                    <span className="text-muted" style={{ fontSize: '0.875rem' }}>{t.worksheet_date} · {t.subjects?.name || "General"}</span>
                   </Link>
                 ))}
               </div>

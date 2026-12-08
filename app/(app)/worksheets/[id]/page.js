@@ -43,7 +43,7 @@ export default async function WorksheetPage({ params, searchParams }) {
               <QuestionView q={q.content} n={i + 1} showAnswer />
               {draft && (
                 <form action={removeQuestion.bind(null, w.id, q.id)} style={{ marginTop: 'var(--space-3)', display: 'flex', justifyContent: 'flex-end' }}>
-                  <button type="submit" className="btn btn--danger btn--sm" onClick={(e) => !confirm('Remove this question?') && e.preventDefault()}>
+                  <button type="submit" className="btn btn--danger btn--sm">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="3 6 5 6 21 6"/>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
@@ -65,7 +65,7 @@ export default async function WorksheetPage({ params, searchParams }) {
 
       {draft ? (
         <form action={discardWorksheet.bind(null, w.id)} style={{ marginTop: 'var(--space-6)' }}>
-          <button type="submit" className="btn btn--danger btn--full" onClick={(e) => !confirm('Discard this worksheet? All questions will be lost.') && e.preventDefault()}>
+          <button type="submit" className="btn btn--danger btn--full">
             Discard this draft
           </button>
         </form>

@@ -129,8 +129,6 @@ export default async function Dashboard({ searchParams }) {
                   textDecoration: 'none',
                   transition: 'background var(--transition-fast)',
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-hover)'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
               >
                 <div>
                   <span style={{ fontWeight: 500 }}>{s.name}</span>

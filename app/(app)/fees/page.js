@@ -255,7 +255,7 @@ export default async function Fees({ searchParams }) {
                           {p.note && <div className="text-muted" style={{ fontSize: '0.8125rem', marginTop: 'var(--space-1)' }}>{p.note}</div>}
                         </div>
                         <form action={reversePayment.bind(null, p.id, month)}>
-                          <button type="submit" className="btn btn--outline btn--sm" style={{ padding: 'var(--space-2) var(--space-3)', flexShrink: 0 }} onClick={(e) => !confirm('Reverse this payment? This will update the student\'s dues.') && e.preventDefault()}>
+                          <button type="submit" className="btn btn--outline btn--sm" style={{ padding: 'var(--space-2) var(--space-3)', flexShrink: 0 }}>
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-1)' }}>
                               <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9"/>
                               <path d="M7 7V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v3"/>

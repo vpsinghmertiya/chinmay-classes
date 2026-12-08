@@ -16,17 +16,17 @@ export default async function StudentProfile({ params, searchParams }) {
   const ids = subjects.map((x) => x.id);
   const [{ data: topics }, { data: records }, { data: prog }, { data: obs }, { data: wsheets }] = await Promise.all([
     ids.length ? supabase.from("topics").select("id,subject_id,name,sequence").eq("class_id", s.class_id).in("subject_id", ids).order("sequence") : { data: [] },
-    supabase.from("daily_learning_records").select("*").eq("student_id", params.id).order("record_date", { ascending: false }).order("created_at", { descending: false }).limit(200),
+    supabase.from("daily_learning_records").select("*").eq("student_id", params.id).order("record_date", { ascending: false }).order("created_at", { ascending: false }).limit(200),
     supabase.from("student_topic_progress").select("topic_id,status").eq("student_id", params.id),
-    supabase.from("teacher_observations").select("*, subjects(name)").eq("student_id", params.id).order("created_at", { descending: false }).limit(10),
-    supabase.from("worksheets").select("id,subject_id,title,worksheet_date").eq("student_id", params.id).neq("status", "draft").order("created_at", { descending: false }).limit(50),
+    supabase.from("teacher_observations").select("*, subjects(name)").eq("student_id", params.id).order("created_at", { ascending: false }).limit(10),
+    supabase.from("worksheets").select("id,subject_id,title,worksheet_date").eq("student_id", params.id).neq("status", "draft").order("created_at", { ascending: false }).limit(50),
   ]);
   const progress = Object.fromEntries((prog || []).map((p) => [p.topic_id, p]));
   const today = { today: todayIST(), sixAgo: daysAgoIST(5) };
   const curM = today.today.slice(0, 7);
   const [{ data: attM }, { data: pays }] = await Promise.all([
     supabase.from("attendance").select("status").eq("student_id", params.id).gte("attendance_date", curM + "-01").lt("attendance_date", nextMonthStart(curM)),
-    supabase.from("fee_payments").select("*").eq("student_id", params.id).order("paid_on", { descending: false }).limit(36),
+    supabase.from("fee_payments").select("*").eq("student_id", params.id).order("paid_on", { ascending: false }).limit(36),
   ]);
   const cnt = (st) => (attM || []).filter((a) => a.status === st).length;
   const months = lastMonths(curM, 6).map((m) => ({ m, ...monthStatus(s, pays || [], m) })).filter((r) => r.status !== "not_started");
@@ -46,7 +46,7 @@ export default async function StudentProfile({ params, searchParams }) {
             <Link href={`/students/${s.id}/edit`} className="btn btn--secondary">Edit</Link>
             <Link href={`/students/${s.id}/report`} className="btn btn--primary">Progress report</Link>
             <form action={deleteStudent.bind(null, s.id)}>
-              <button type="submit" className="btn btn--danger" onClick={(e) => !confirm('Delete this student? This cannot be undone.') && e.preventDefault()}>
+              <button type="submit" className="btn btn--danger">
                 Delete student
               </button>
             </form>

@@ -126,7 +126,7 @@ export default async function GroupTestPage({ params, searchParams }) {
       )}
 
       <form action={deleteGroupTest.bind(null, w.id)} style={{ marginTop: 'var(--space-6)' }}>
-        <button type="submit" className="btn btn--danger btn--full" onClick={(e) => !confirm('Delete this test permanently? This cannot be undone.') && e.preventDefault()}>
+        <button type="submit" className="btn btn--danger btn--full">
           Delete this class test
         </button>
       </form>

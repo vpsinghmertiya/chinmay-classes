@@ -93,7 +93,7 @@ export default async function MarkTest({ params, searchParams }) {
           </div>
           <div style={{ marginTop: 'var(--space-5)', display: 'flex', justifyContent: 'flex-end' }}>
             <form action={deleteWeeklyTest.bind(null, t.id)}>
-              <button type="submit" className="btn btn--danger btn--sm" onClick={(e) => !confirm('Delete this test permanently?') && e.preventDefault()}>
+              <button type="submit" className="btn btn--danger btn--sm">
                 Delete this test
               </button>
             </form>
