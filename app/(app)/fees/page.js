@@ -23,12 +23,18 @@ export default async function Fees({ searchParams }) {
   const tab = searchParams?.tab || "dues";
   const onlyDue = searchParams?.due === "1";
 
-  const [{ data: students }, { data: payments }, { data: dues }, { data: config }] = await Promise.all([
-    supabase.from("students").select("id,name,monthly_fee,joining_date,classes(name)").eq("active", true).order("name"),
-    supabase.from("fee_payments").select("*").eq("fee_month", month + "-01").order("paid_on"),
-    supabase.from("monthly_dues").select("*").eq("due_month", month + "-01").order("status"),
-    supabase.from("fee_config").select("*").single(),
-  ]);
+  let students = [], payments = [], dues = [], config = null;
+  try {
+    const [{ data: s }, { data: p }, { data: d }, { data: c }] = await Promise.all([
+      supabase.from("students").select("id,name,monthly_fee,joining_date,classes(name)").eq("active", true).order("name"),
+      supabase.from("fee_payments").select("*").eq("fee_month", month + "-01").order("paid_on"),
+      supabase.from("monthly_dues").select("*").eq("due_month", month + "-01").order("status"),
+      supabase.from("fee_config").select("*").maybeSingle(),
+    ]);
+    students = s || []; payments = p || []; dues = d || []; config = c || null;
+  } catch (err) {
+    console.error("Fees load error:", err);
+  }
 
   const all = (students || []).map((s) => {
     const d = (dues || []).find((d) => d.student_id === s.id) || { amount: 0, status: "not_due" };
@@ -158,9 +164,12 @@ export default async function Fees({ searchParams }) {
               </svg>
               <h3 className="empty-state__title">No dues this month</h3>
               <p className="empty-state__message">Generate dues first, then record payments below.</p>
-              <button type="submit" form={document.querySelector('form[action]')} className="btn btn--teal" style={{ marginTop: 'var(--space-4)' }}>
-                Generate dues for {formatMonth(month)}
-              </button>
+              <form action={generateDues}>
+                <input type="hidden" name="month" value={month + "-01"} />
+                <button type="submit" className="btn btn--teal" style={{ marginTop: 'var(--space-4)' }}>
+                  Generate dues for {formatMonth(month)}
+                </button>
+              </form>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>

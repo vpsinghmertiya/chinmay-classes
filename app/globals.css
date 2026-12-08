@@ -732,6 +732,60 @@ h4 { font-size: 1rem; }
   stroke-width: 2.5;
 }
 
+/* More menu inside bottom nav (opens upward) */
+.bottom-nav .dropdown {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+
+.bottom-nav__more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2) var(--space-1);
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  font-family: inherit;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.bottom-nav__more:hover,
+.bottom-nav__more:focus {
+  color: var(--teal);
+  background: var(--teal-muted);
+}
+
+.bottom-nav__more svg,
+.bottom-nav__item > svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.5;
+}
+
+.bottom-nav .dropdown__menu {
+  top: auto;
+  bottom: 100%;
+  right: 0;
+  margin-bottom: var(--space-2);
+  min-width: 220px;
+}
+
+.bottom-nav .dropdown__item svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
 /* ===== TABS ===== */
 .tabs {
   display: flex;

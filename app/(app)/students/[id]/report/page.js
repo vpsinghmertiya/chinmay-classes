@@ -14,11 +14,12 @@ export default async function Report({ params }) {
   const { data: ss } = await supabase.from("student_subjects").select("subjects(id,name)").eq("student_id", s.id);
   const subjects = (ss || []).map((x) => x.subjects).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   const ids = subjects.map((x) => x.id);
-  const [{ data: topics }, { data: prog }, { data: records }, { data: tests }] = await Promise.all([
+  const [{ data: topics }, { data: prog }, { data: records }, { data: tests }, { data: classMarks }] = await Promise.all([
     ids.length ? supabase.from("topics").select("id,subject_id,name,sequence").eq("class_id", s.class_id).in("subject_id", ids).order("sequence") : { data: [] },
     supabase.from("student_topic_progress").select("topic_id,status").eq("student_id", s.id),
     supabase.from("daily_learning_records").select("subject_id,topic_id,status,record_date").eq("student_id", s.id).order("record_date", { ascending: false }).order("created_at", { ascending: false }).limit(1000),
-    supabase.from("weekly_tests").select("week_end, test_results(marks_obtained,marks_total)").eq("student_id", s.id).order("week_end").limit(12),
+    ids.length ? supabase.from("weekly_tests").select("week_end, test_results(marks_obtained,marks_total)").eq("student_id", s.id).order("week_end").limit(12) : { data: [] },
+    supabase.from("class_test_marks").select("worksheet_id,student_id,marks_obtained,marks_total").eq("student_id", s.id),
   ]);
   const progress = Object.fromEntries((prog || []).map((p) => [p.topic_id, p]));
   const today = todayIST();
@@ -30,11 +31,35 @@ export default async function Report({ params }) {
   const sum = (k) => rows.reduce((a, r) => a + r.b[k], 0);
   const mastered = rows.flatMap((r) => r.t.filter((x) => progress[x.id]?.status === "learned").map((x) => `${r.sub.name}: ${x.name}`));
   const revise = rows.flatMap((r) => r.t.filter((x) => ["needs_practice", "not_learned"].includes(progress[x.id]?.status)).map((x) => `${r.sub.name}: ${x.name} (${STATUS_LABEL[progress[x.id].status]})`));
-  const testBars = (tests || []).map((t) => {
-    const o = (t.test_results || []).reduce((a, r) => a + Number(r.marks_obtained), 0);
-    const tot = (t.test_results || []).reduce((a, r) => a + Number(r.marks_total), 0);
-    return tot ? { label: t.week_end.slice(8) + "/" + t.week_end.slice(5, 7), value: Math.round((100 * o) / tot) } : null;
-  }).filter(Boolean);
+  const testBars = [];
+  if (tests?.length) {
+    const weeklyTestBars = (tests || []).map((t) => {
+      const o = (t.test_results || []).reduce((a, r) => a + Number(r.marks_obtained), 0);
+      const tot = (t.test_results || []).reduce((a, r) => a + Number(r.marks_total), 0);
+      return tot ? { label: t.week_end.slice(8) + "/" + t.week_end.slice(5, 7), value: Math.round((100 * o) / tot) } : null;
+    }).filter(Boolean);
+    testBars.push(...weeklyTestBars);
+  }
+  if (classMarks?.length) {
+    // Load worksheets for class marks to get date & subject
+    const worksheetIds = [...new Set((classMarks || []).map((m) => m.worksheet_id))];
+    const { data: worksheets } = await supabase.from("worksheets").select("id,title,worksheet_date,subjects(name)").in("id", worksheetIds);
+    const worksheetById = Object.fromEntries((worksheets || []).map((w) => [w.id, w]));
+    // Aggregate per worksheet
+    const byWorksheet = {};
+    (classMarks || []).forEach((m) => {
+      (byWorksheet[m.worksheet_id] ||= { o: 0, tot: 0, date: "", title: "" });
+      byWorksheet[m.worksheet_id].o += Number(m.marks_obtained);
+      byWorksheet[m.worksheet_id].tot += Number(m.marks_total);
+      const ws = worksheetById[m.worksheet_id];
+      byWorksheet[m.worksheet_id].date = ws?.worksheet_date || "";
+      byWorksheet[m.worksheet_id].title = ws?.title || "";
+    });
+    testBars.push(...Object.values(byWorksheet).map((g) => ({
+      label: (g.date || "").slice(8) + "/" + (g.date || "").slice(5, 7),
+      value: g.tot ? Math.round((100 * g.o) / g.tot) : 0
+    })));
+  }
   return (
     <>
       <p className="noprint"><Link href={`/students/${s.id}`}>← {s.name}</Link></p>
@@ -62,8 +87,8 @@ export default async function Report({ params }) {
       <div className="card">
         <h2>New topics mastered per week (last 8 weeks)</h2>
         <BarChart data={weeklyTopicCounts(records || [], "learned", 8, today)} color="#12805c" />
-        <h2 style={{ marginTop: 16 }}>Weekly test marks (%)</h2>
-        {testBars.length ? <BarChart data={testBars} unit="%" max={100} /> : <p className="muted">No weekly test marks recorded yet. <Link href="/tests" className="noprint">Generate a weekly test</Link></p>}
+        <h2 style={{ marginTop: 16 }}>Test marks (%)</h2>
+        {testBars.length ? <BarChart data={testBars} unit="%" max={100} /> : <p className="muted">No test marks recorded yet.</p>}
       </div>
       <div className="card">
         <h2>Topics mastered</h2>

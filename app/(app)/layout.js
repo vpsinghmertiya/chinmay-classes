@@ -1,4 +1,5 @@
 import Link from "next/link";
+import BottomNav from "./BottomNav";
 import { logout } from "@/app/login/actions";
 
 const NAV_ITEMS = [
@@ -57,28 +58,7 @@ export default function AppLayout({ children, searchParams }) {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="bottom-nav" aria-label="Mobile navigation">
-        <Link href="/" className="bottom-nav__item" aria-current={currentPath === "/" ? "page" : undefined}>
-          {ICONS.home}
-          <span>Dashboard</span>
-        </Link>
-        <Link href="/students" className="bottom-nav__item" aria-current={currentPath === "/students" ? "page" : undefined}>
-          {ICONS.users}
-          <span>Students</span>
-        </Link>
-        <Link href="/attendance" className="bottom-nav__item" aria-current={currentPath === "/attendance" ? "page" : undefined}>
-          {ICONS["calendar-check"]}
-          <span>Attendance</span>
-        </Link>
-        <Link href="/fees" className="bottom-nav__item" aria-current={currentPath === "/fees" ? "page" : undefined}>
-          {ICONS["credit-card"]}
-          <span>Fees</span>
-        </Link>
-        <Link href="/reports" className="bottom-nav__item" aria-current={currentPath === "/reports" ? "page" : undefined}>
-          {ICONS["bar-chart-2"]}
-          <span>More</span>
-        </Link>
-      </nav>
+      <BottomNav />
     </>
   );
 }

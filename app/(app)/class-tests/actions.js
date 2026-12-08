@@ -112,6 +112,7 @@ export async function createManualTest(formData) {
   const title = `Manual Test — ${cls.name} · ${sub.name}`;
   const { data: w, error: we } = await supabase.from("worksheets").insert({
     student_id: null, subject_id: subjectId, topic_id: null,
+    class_id: classId,
     kind: "weekly_test", title, worksheet_date: date, status: "assigned",
     mode: "manual", difficulty: 1, total_marks: totalMarks,
   }).select("id").single();
@@ -127,9 +128,13 @@ export async function createManualTest(formData) {
       answer: "",
     });
   }
-  await supabase.from("worksheet_questions").insert(
+  const { error: qe } = await supabase.from("worksheet_questions").insert(
     blankQuestions.map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q.content, answer: q.answer }))
   );
+  if (qe) {
+    await supabase.from("worksheets").delete().eq("id", w.id);
+    redirect(back + "&error=" + encodeURIComponent("Failed to create questions: " + qe.message));
+  }
 
   revalidatePath("/class-tests"); revalidatePath("/");
   redirect(`/class-tests/${w.id}?class=${classId}`);
@@ -143,7 +148,8 @@ export async function deleteGroupTest(worksheetId) {
 }
 
 // Save marks for a group test: one number per student (obtained out of worksheet's total_marks).
-// Upserts class_test_marks and records weekly-test style results per student for reports.
+// Upserts class_test_marks. An intentionally cleared field (empty string for a student who
+// previously had marks) deletes the old record; untouched fields are left alone.
 export async function saveGroupMarks(worksheetId, formData) {
   const supabase = createClient();
   const back = `/class-tests/${worksheetId}`;
@@ -157,23 +163,39 @@ export async function saveGroupMarks(worksheetId, formData) {
   // Use total_marks from worksheet (fallback to question count for backward compat)
   const total = w.total_marks || questionCount;
 
-  const rows = [];
+  // Load existing marks so we can distinguish "cleared" (had marks, now blank) from "untouched" (blank, never had marks).
+  const { data: existing } = await supabase.from("class_test_marks").select("student_id,marks_obtained").eq("worksheet_id", worksheetId);
+  const existingMarks = Object.fromEntries((existing || []).map((m) => [m.student_id, m.marks_obtained]));
+
+  const upsertRows = [];
+  const deleteIds = [];
+
   for (const [k, v] of formData.entries()) {
     if (!k.startsWith("m_")) continue;
     const studentId = k.slice(2);
     const raw = String(v).trim();
-    if (raw === "") continue; // left blank = not marked
+    if (raw === "") {
+      // Blank input. Only treat as intentional clear if the student already had a saved mark.
+      if (existingMarks[studentId] !== undefined) deleteIds.push(studentId);
+      continue;
+    }
     const obtained = Number(raw);
     if (!(obtained >= 0) || obtained > total) redirect(back + "?error=" + encodeURIComponent(`Marks for a student must be between 0 and ${total}`));
-    rows.push({ student_id: studentId, obtained });
+    upsertRows.push({ student_id: studentId, obtained });
   }
-  if (!rows.length) redirect(back + "?error=" + encodeURIComponent("Enter at least one student's marks"));
 
-  const { error: ue } = await supabase.from("class_test_marks").upsert(
-    rows.map((r) => ({ worksheet_id: worksheetId, student_id: r.student_id, marks_obtained: r.obtained, marks_total: total })),
-    { onConflict: "worksheet_id,student_id" }
-  );
-  if (ue) redirect(back + "?error=" + encodeURIComponent(ue.message));
+  // Delete intentionally cleared marks (set to NULL by removing the row).
+  for (const studentId of deleteIds) {
+    await supabase.from("class_test_marks").delete().eq("worksheet_id", worksheetId).eq("student_id", studentId);
+  }
+
+  if (upsertRows.length) {
+    const { error: ue } = await supabase.from("class_test_marks").upsert(
+      upsertRows.map((r) => ({ worksheet_id: worksheetId, student_id: r.student_id, marks_obtained: r.obtained, marks_total: total })),
+      { onConflict: "worksheet_id,student_id" }
+    );
+    if (ue) redirect(back + "?error=" + encodeURIComponent(ue.message));
+  }
 
   revalidatePath(back); revalidatePath("/class-tests"); revalidatePath("/");
   redirect(back + "?saved=1");
