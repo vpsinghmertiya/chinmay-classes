@@ -112,7 +112,6 @@ export async function createManualTest(formData) {
   const title = `Manual Test — ${cls.name} · ${sub.name}`;
   const { data: w, error: we } = await supabase.from("worksheets").insert({
     student_id: null, subject_id: subjectId, topic_id: null,
-    class_id: classId,
     kind: "weekly_test", title, worksheet_date: date, status: "assigned",
     mode: "manual", difficulty: 1, total_marks: totalMarks,
   }).select("id").single();
@@ -197,6 +196,16 @@ export async function saveGroupMarks(worksheetId, formData) {
     if (ue) redirect(back + "?error=" + encodeURIComponent(ue.message));
   }
 
-  revalidatePath(back); revalidatePath("/class-tests"); revalidatePath("/");
+  revalidatePath(back);
+  revalidatePath("/class-tests");
+  revalidatePath("/");
+  // Marks are shown in each student's academic report; invalidate every affected report.
+  const affectedStudentIds = new Set([
+    ...upsertRows.map((r) => r.student_id),
+    ...deleteIds,
+  ]);
+  for (const studentId of affectedStudentIds) {
+    revalidatePath(`/students/${studentId}/report`);
+  }
   redirect(back + "?saved=1");
 }
