@@ -80,7 +80,7 @@ export default function BottomNav() {
         </Link>
       ))}
 
-      <div className="bottom-nav__item dropdown" onClick={(e) => e.stopPropagation()}>
+      <div className={`bottom-nav__item dropdown ${moreOpen ? "dropdown--open" : ""}`} onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           className="bottom-nav__more"
