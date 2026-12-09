@@ -47,6 +47,7 @@ export default function AppLayout({ children, searchParams }) {
               <span>{item.label}</span>
             </Link>
           ))}
+          <Link href="/settings" className="app-header__nav-link">Settings</Link>
           <form action={logout} style={{ display: "inline" }}>
             <button type="submit" className="app-header__logout">Logout</button>
           </form>
