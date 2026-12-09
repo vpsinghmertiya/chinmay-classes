@@ -176,15 +176,24 @@ export default async function ClassTests({ searchParams }) {
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                {(tests || []).map((t) => (
-                  <Link key={t.id} href={`/class-tests/${t.id}`} className="card" style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                {(tests || []).map((t) => {
+                  const matchedClass = (classes || []).find((cls) =>
+                    t.title?.startsWith(`Manual Test — ${cls.name} ·`) ||
+                    t.title?.startsWith(`Class Test — ${cls.name} ·`)
+                  );
+                  const testHref = matchedClass
+                    ? `/class-tests/${t.id}?class=${matchedClass.id}`
+                    : `/class-tests/${t.id}`;
+                  return (
+                  <Link key={t.id} href={testHref} className="card" style={{ textDecoration: 'none', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontWeight: 600, fontSize: '1rem' }}>{t.title}</span>
                       <span className="badge badge--neutral">Class test</span>
                     </div>
                     <span className="text-muted" style={{ fontSize: '0.875rem' }}>{t.worksheet_date} · {t.subjects?.name || "General"}</span>
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
