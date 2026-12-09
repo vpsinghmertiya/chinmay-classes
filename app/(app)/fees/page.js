@@ -36,9 +36,23 @@ export default async function Fees({ searchParams }) {
     console.error("Fees load error:", err);
   }
 
+  // A due is paid by its allocations, not by the payment's selected billing month.
+  // One payment may be allocated to an older month, so summing fee_payments here is misleading.
+  let allocations = [];
+  if (dues.length) {
+    const { data: allocationRows, error: allocationError } = await supabase
+      .from("payment_allocations")
+      .select("monthly_due_id, amount")
+      .in("monthly_due_id", dues.map((d) => d.id));
+    if (allocationError) console.error("Fee allocations load error:", allocationError);
+    allocations = allocationRows || [];
+  }
+
   const all = (students || []).map((s) => {
     const d = (dues || []).find((d) => d.student_id === s.id) || { amount: 0, status: "not_due" };
-    const paid = (payments || []).filter((p) => p.student_id === s.id).reduce((a, p) => a + Number(p.amount), 0);
+    const paid = d.id
+      ? allocations.filter((a) => a.monthly_due_id === d.id).reduce((sum, a) => sum + Number(a.amount), 0)
+      : 0;
     return { s, ...d, paid, balance: Math.max(0, Number(d.amount) - paid) };
   });
   const billed = all.filter((r) => ["paid", "partial", "unpaid", "overdue", "advance"].includes(r.status));
@@ -188,7 +202,7 @@ export default async function Fees({ searchParams }) {
                       <span className={`badge ${badgeConfig.className}`} style={{ flexShrink: 0 }}>{badgeConfig.label}</span>
                     </div>
 
-                    <form action={addPayment.bind(null, r.s?.id, todayIST().slice(0,7))}>
+                    <form action={addPayment.bind(null, r.s?.id, month)}>
                       <input type="hidden" name="advance_amount" value="0" />
                       <div className="form-row" style={{ marginBottom: 'var(--space-4)', gap: 'var(--space-3)' }}>
                         <div className="form-group" style={{ flex: 1, minWidth: 120, marginBottom: 0 }}>
