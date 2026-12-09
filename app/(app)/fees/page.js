@@ -132,24 +132,21 @@ export default async function Fees({ searchParams }) {
       </div>
 
       {/* Tabs */}
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" aria-label="Fee views">
         {TABS.map((t) => (
-          <button
+          <a
             key={t.value}
+            href={`/fees?month=${month}&tab=${t.value}${onlyDue ? "&due=1" : ""}`}
             role="tab"
             aria-selected={tab === t.value}
             aria-controls={`panel-${t.value}`}
             id={`tab-${t.value}`}
             className={`tab ${tab === t.value ? "tab--active" : ""}`}
-            onClick={() => {
-              const params = new URLSearchParams(searchParams);
-              params.set("tab", t.value);
-              window.location.search = params.toString();
-            }}
+            style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
           >
             {ICONS[t.icon]}
             <span style={{ marginLeft: 'var(--space-2)' }}>{t.label}</span>
-          </button>
+          </a>
         ))}
       </div>
 
