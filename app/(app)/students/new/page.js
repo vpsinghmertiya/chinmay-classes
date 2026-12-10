@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import StudentForm from "@/components/StudentForm";
 import { createStudent } from "../actions";
