@@ -1,6 +1,7 @@
 // App icon + PWA metadata (imported by app/layout.js)
 export const appIcons = {
   icon: [
+    { url: "/icons/chinmay-mark.svg", type: "image/svg+xml", sizes: "any" },
     { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
     { url: "/icons/icon-512.png", type: "image/png", sizes: "512x512" },
   ],
@@ -10,5 +11,5 @@ export const appManifest = "/manifest.json";
 export const appViewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#1f4fd8",
+  themeColor: "#142b49",
 };
