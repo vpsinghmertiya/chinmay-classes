@@ -5,26 +5,13 @@ export default function LoginPage({ searchParams }) {
     <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-5)' }}>
       <div className="card" style={{ width: '100%', maxWidth: 420 }}>
         <div style={{ textAlign: 'center', marginBottom: 'var(--space-8)' }}>
-          <div style={{
-            width: 64,
-            height: 64,
-            borderRadius: 'var(--radius-lg)',
-            background: 'linear-gradient(135deg, var(--navy) 0%, var(--teal) 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto var(--space-4)',
-            boxShadow: 'var(--shadow-md)'
-          }}>
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 21V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v13"/>
-              <path d="M22 10v10"/>
-              <path d="M6 10v10"/>
-              <path d="M10 10v10"/>
-              <path d="M14 10v10"/>
-              <path d="M18 10v10"/>
-            </svg>
-          </div>
+          <img
+            src="/icons/chinmay-mark.svg"
+            alt="Chinmay Classes logo"
+            width="88"
+            height="88"
+            style={{ display: "block", margin: "0 auto var(--space-4)", filter: "drop-shadow(0 5px 12px rgba(20,43,73,.16))" }}
+          />
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--navy)', marginBottom: 'var(--space-1)', letterSpacing: '-0.02em' }}>CHINMAY CLASSES</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem' }}>Sign in to your teacher account</p>
         </div>
