@@ -34,7 +34,10 @@ export default function AppLayout({ children, searchParams }) {
   return (
     <>
       <header className="app-header">
-        <Link href="/" className="app-header__brand">CHINMAY CLASSES</Link>
+        <Link href="/" className="app-header__brand" aria-label="Chinmay Classes home">
+          <img src="/icons/chinmay-mark.svg" alt="" width="38" height="38" />
+          <span>CHINMAY <strong>CLASSES</strong></span>
+        </Link>
         <nav className="app-header__nav" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => (
             <Link
@@ -58,7 +61,6 @@ export default function AppLayout({ children, searchParams }) {
         {children}
       </main>
 
-      {/* Mobile Bottom Navigation */}
       <BottomNav />
     </>
   );
