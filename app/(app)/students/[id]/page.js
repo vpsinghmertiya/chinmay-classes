@@ -7,7 +7,7 @@ import SubjectCard from "@/components/SubjectCard";
 import { todayIST, daysAgoIST } from "@/lib/dates";
 import { monthStatus, lastMonths, nextMonthStart, FEE_LABEL, FEE_COLOR, rupee, monthName } from "@/lib/fees";
 
-// Test result colors
+// Test result colors - using inline styles instead of CSS block
 const TEST_COLORS = {
   excellent: { bg: "#d1fae5", border: "#10b981", text: "#059669" },
   good: { bg: "#a3e635", border: "#84cc16", text: "#65a30d" },
@@ -74,14 +74,7 @@ export default async function StudentProfile({ params, searchParams }) {
   return (
     <>
       <div style={{ fontSize: '0' }} /> {/* Placeholder for style */}
-      <style>
-        .test-result-entry { padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-3); }
-        .test-result-entry excellent { background: #d1fae5; border: 1px solid #10b981; color: #059669; }
-        .test-result-entry good { background: #a3e635; border: 1px solid #84cc16; color: #65a30d; }
-        .test-result-entry average { background: #f59e0b; border: 1px solid #d97706; color: #b45309; }
-        .test-result-entry needs_improvement { background: #f87171; border: 1px solid #dc2626; color: #b91c1c; }
-      </style>
-
+      
       <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
           <div>
