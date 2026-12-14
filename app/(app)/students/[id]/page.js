@@ -7,6 +7,14 @@ import SubjectCard from "@/components/SubjectCard";
 import { todayIST, daysAgoIST } from "@/lib/dates";
 import { monthStatus, lastMonths, nextMonthStart, FEE_LABEL, FEE_COLOR, rupee, monthName } from "@/lib/fees";
 
+// Test result colors
+const TEST_COLORS = {
+  excellent: { bg: "#d1fae5", border: "#10b981", text: "#059669" },
+  good: { bg: "#a3e635", border: "#84cc16", text: "#65a30d" },
+  average: { bg: "#f59e0b", border: "#d97706", text: "#b45309" },
+  needs_improvement: { bg: "#f87171", border: "#dc2626", text: "#b91c1c" }
+};
+
 export default async function StudentProfile({ params, searchParams }) {
   const supabase = createClient();
   const { data: s } = await supabase.from("students").select("*, classes(name), schools(name)").eq("id", params.id).maybeSingle();
@@ -31,8 +39,49 @@ export default async function StudentProfile({ params, searchParams }) {
   const cnt = (st) => (attM || []).filter((a) => a.status === st).length;
   const months = lastMonths(curM, 6).map((m) => ({ m, ...monthStatus(s, pays || [], m) })).filter((r) => r.status !== "not_started");
 
+  // FETCH TEST RESULTS
+  const [{ data: testResultsRaw }, { data: weeklyTests }] = await Promise.all([
+    supabase.from("test_results").select(`
+      *,
+      weekly_tests!inner(week_start, week_end, status),
+      subjects!inner(name),
+      topics!inner(name)
+    `).eq("student_id", params.id).order("created_at", { ascending: false }),
+    supabase.from("weekly_tests").select("id, week_start, week_end, status").eq("student_id", params.id).order("week_end", { ascending: false }),
+  ]);
+
+  // Build test result entries
+  const testEntries = (testResultsRaw || []).map((result) => {
+    const weekStart = result.weekly_tests?.week_start ? new Date(result.weekly_tests.week_start).toLocaleDateString() : "—";
+    const weekEnd = result.weekly_tests?.week_end ? new Date(result.weekly_tests.week_end).toLocaleDateString() : "—";
+    const testName = `Weekly Test (${weekStart}-${weekEnd})`;
+    const subject = result.subjects?.name || "—";
+    const topic = result.topics?.name || "—";
+    const pct = result.marks_total > 0 ? Math.round((result.marks_obtained / result.marks_total) * 100) : 0;
+    const performance = pct >= 80 ? "excellent" : pct >= 60 ? "good" : pct >= 40 ? "average" : "needs_improvement";
+
+    return {
+      id: `test-${result.id}`,
+      type: "Test Result",
+      date: weekEnd || "—",
+      subject,
+      activity: `${result.marks_obtained}/${result.marks_total} (${pct}%)`,
+      remarks: `${testName} - ${performance}: ${result.marks_obtained} obtained out of ${result.marks_total} maximum`,
+      performance
+    };
+  });
+
   return (
     <>
+      <div style={{ fontSize: '0' }} /> {/* Placeholder for style */}
+      <style>
+        .test-result-entry { padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-3); }
+        .test-result-entry excellent { background: #d1fae5; border: 1px solid #10b981; color: #059669; }
+        .test-result-entry good { background: #a3e635; border: 1px solid #84cc16; color: #65a30d; }
+        .test-result-entry average { background: #f59e0b; border: 1px solid #d97706; color: #b45309; }
+        .test-result-entry needs_improvement { background: #f87171; border: 1px solid #dc2626; color: #b91c1c; }
+      </style>
+
       <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
           <div>
@@ -175,6 +224,28 @@ export default async function StudentProfile({ params, searchParams }) {
           </div>
         )}
       </div>
+
+      {/* TEST RESULTS SECTION */}
+      {testEntries.length > 0 && (
+        <div className="card" style={{ marginTop: 'var(--space-6)' }}>
+          <div className="card-header">
+            <h2 className="card-title">Test Results</h2>
+          </div>
+          <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+            {testEntries.map((entry) => (
+              <div key={entry.id} className={`test-result-entry ${entry.performance}`} style={{ flex: 1, minWidth: '200px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-1)' }}>
+                  <span>
+                    <strong>{entry.subject}</strong> · {entry.activity}
+                  </span>
+                  <span className="text-muted small">{entry.date}</span>
+                </div>
+                <p style={{ margin: 0, lineHeight: 1.4, fontSize: '0.875rem' }}>{entry.remarks}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   );
 }
