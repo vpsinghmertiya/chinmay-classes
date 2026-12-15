@@ -12,6 +12,7 @@ const NAV_ITEMS = [
 ];
 
 const MORE_ITEMS = [
+  { href: "/daily-learning", label: "Daily Learning" },
   { href: "/topics", label: "Topics" },
   { href: "/tests", label: "Weekly Tests" },
   { href: "/class-progress", label: "Class Progress" },
@@ -36,6 +37,7 @@ const ICONS = {
 };
 
 const ITEM_ICONS = {
+  "/daily-learning": "book-open",
   "/": "home",
   "/students": "users",
   "/attendance": "calendar-check",
