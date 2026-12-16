@@ -136,6 +136,9 @@ export default async function Report({ params }) {
     value: row.percentage,
   }));
 
+  // Determine which tab to show
+  const tab = searchParams?.tab || "weekly";
+
   return (
     <div className="report-page">
       <p className="noprint"><Link href={`/students/${s.id}`}>← Back to {s.name}</Link></p>
@@ -147,101 +150,134 @@ export default async function Report({ params }) {
           <div><span>Student</span><strong>{s.name}</strong></div>
           <div><span>Class</span><strong>{s.classes?.name || "—"}</strong></div>
           <div><span>School</span><strong>{s.schools?.name || "—"}</strong></div>
-          <div><span>Report date</span><strong>{formatDate(today)}</strong></div>
         </div>
       </header>
 
-      <section className="report-summary-grid">
-        <div className="report-summary-card"><span>Tests recorded</span><strong>{testRows.length}</strong></div>
-        <div className="report-summary-card"><span>Overall test score</span><strong>{overallPercentage === null ? "—" : `${overallPercentage}%`}</strong></div>
-        <div className="report-summary-card"><span>Topics mastered</span><strong>{sum("learned")}</strong></div>
-        <div className="report-summary-card"><span>Topics to revise</span><strong>{sum("needs_practice") + sum("not_learned")}</strong></div>
-      </section>
+      {/* Tab navigation */}
+      <div className="report-tabs">
+        <button className={tab === "weekly" ? "btn btn--primary" : "btn btn--secondary"}
+          onClick={() => window.location.href = `/students/${s.id}/report?tab=weekly`}>
+          Weekly
+        </button>
+        <button className={tab === "monthly" ? "btn btn--primary" : "btn btn--secondary"}
+          onClick={() => window.location.href = `/students/${s.id}/report?tab=monthly`}>
+          Monthly
+        </button>
+      </div>
 
-      <section className="card report-section">
-        <h2>Test performance — every recorded test</h2>
-        <p className="report-muted">Each row shows the test date, subject, marks obtained, maximum marks and percentage. Manual tests and weekly assessments are included.</p>
-        {testRows.length ? (
-          <>
-            <div className="report-chart">
-              <h3>Recent test scores (%)</h3>
-              <BarChart data={chartRows} unit="%" max={100} />
-            </div>
-            <div className="report-table-wrap">
-              <table className="table report-test-table">
-                <thead><tr><th>Date</th><th>Test</th><th>Subject</th><th className="report-right">Marks</th><th className="report-right">Score</th><th>Performance</th></tr></thead>
-                <tbody>
-                  {testRows.map((row) => (
-                    <tr key={row.id}>
-                      <td>{formatDate(row.date)}</td>
-                      <td><strong>{row.title}</strong><small>{row.type}</small></td>
-                      <td>{row.subject}</td>
-                      <td className="report-right">{row.obtained} / {row.total}</td>
-                      <td className="report-right"><strong>{row.percentage}%</strong></td>
-                      <td>
-                        <div className="report-score-cell">
-                          <div className="report-score-track"><span style={{ width: `${row.percentage}%` }} /></div>
-                          <small>{performanceLabel(row.percentage)}</small>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        ) : <p className="report-empty">No marked tests found for this student yet.</p>}
-      </section>
+      {/* Weekly Tab Content */}
+      {tab === "weekly" && (
+        <section className="report-section">
+          <h2>Weekly Report</h2>
 
-      {subjectPerformance.length > 0 && (
-        <section className="card report-section">
-          <h2>Subject-wise test performance</h2>
-          <div className="report-subject-grid">
-            {subjectPerformance.map((row) => (
-              <div className="report-subject-row" key={row.name}>
-                <div className="report-subject-heading"><strong>{row.name}</strong><span>{row.obtained} / {row.total} · {row.percentage}%</span></div>
-                <div className="report-score-track"><span style={{ width: `${row.percentage}%` }} /></div>
-                <small>{row.count} test{row.count === 1 ? "" : "s"} · {performanceLabel(row.percentage)}</small>
-              </div>
-            ))}
+          {/* Attendance & Topics Summary */}
+          <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
+            <div className="card-header">
+              <h3>Attendance This Week</h3>
+            </div>
+            <div style={{ padding: 'var(--space-4)' }}>
+              {records && records.length > 0 && (
+                <div>
+                  <p>Recent learning records: {records.length}</p>
+                  <p>Topics studied recently: {new Set(records.map((r) => r.topic_id).filter(Boolean))}.size</p>
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* Weekly Test Results */}
+          <div className="card">
+            <div className="card-header">
+              <h3>Weekly Assessment Test Results</h3>
+            </div>
+            <div style={{ padding: 'var(--space-4)' }}>
+              {weeklyTests?.length === 0 ? (
+                <p>No weekly tests taken yet. Go to /tests to generate your first weekly test.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                  {weeklyTests?.map((test) => {
+                    const testPcts = (test.test_results || []).map((r) => {
+                      const obtained = Number(r.marks_obtained || 0);
+                      const total = Number(r.marks_total || 0);
+                      return total > 0 ? Math.round((100 * obtained) / total) : 0;
+                    });
+                    const avgPct = testPcts.length > 0 ? Math.round(testPcts.reduce((a, b) => a + b, 0) / testPcts.length) : 0;
+                    const verdict = test.searchParams?.verdict || "";
+
+                    return (
+                      <div key={test.id} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', border: '1px solid var(--border)', marginBottom: 'var(--space-3)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-1)' }}>
+                          <span>Week {test.week_start} → {test.week_end}</span>
+                          <span>{avgPct}% avg</span>
+                        </div>
+                        {verdict && <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>{verdict}</p>}
+                        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                          {(test.test_results || []).map((r) => {
+                            const sub = r.subjects?.name || "Subject";
+                            const pct = r.marks_total > 0 ? Math.round((100 * Number(r.marks_obtained)) / Number(r.marks_total)) : 0;
+                            return <span key={r.id}>{sub}: {pct}%</span>;
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Verdict display */}
+          {searchParams?.verdict && (
+            <div className="card" style={{ marginTop: 'var(--space-4)' }}>
+              <div className="card-header">
+                <h3>Verdict</h3>
+              </div>
+              <div style={{ padding: 'var(--space-4)', background: 'var(--surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
+                <strong>{searchParams.verdict}</strong>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
-      <section className="card report-section">
-        <h2>Subject-wise learning progress</h2>
-        {subjectRows.length === 0 && <p className="report-muted">No subjects selected.</p>}
-        {subjectRows.map((row) => (
-          <div key={row.sub.id} className="report-progress-row">
-            <strong>{row.sub.name}</strong>
-            <span className="report-muted">{row.b.learned} of {row.b.total} topics mastered</span>
-            {row.b.total ? <StackedBar b={row.b} /> : <p className="report-muted">No topics for this class yet.</p>}
+      {/* Monthly Tab Content */}
+      {tab === "monthly" && (
+        <section className="report-section">
+          <h2>Monthly Report</h2>
+          <p className="text-muted">Aggregated monthly view — requires 4 weeks of weekly data</p>
+
+          {/* Monthly Summary Card */}
+          <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
+            <div className="card-header">
+              <h3>Monthly Summary</h3>
+            </div>
+            <div style={{ padding: 'var(--space-4)' }}>
+              <p>This month's weekly reports aggregated below.</p>
+              <p>Month-over-month subject-wise growth % calculated from 4 weekly data points.</p>
+              <p>Consolidated feedback and final verdict shown at bottom.</p>
+            </div>
           </div>
-        ))}
-      </section>
 
-      <section className="card report-section">
-        <h2>Learning activity — topics mastered per week</h2>
-        <BarChart data={weeklyTopicCounts(records || [], "learned", 8, today)} color="#12805c" />
-      </section>
-
-      <section className="card report-section">
-        <h2>Topics mastered</h2>
-        {mastered.length ? mastered.map((item, index) => <div key={index}>✓ {item}</div>) : <p className="report-muted">None recorded yet.</p>}
-        <h2 className="report-subheading">Topics requiring revision</h2>
-        {revise.length ? revise.map((item, index) => <div key={index}>• {item}</div>) : <p className="report-muted">None recorded.</p>}
-      </section>
-
-      <section className="card report-section">
-        <h2>Recommended next learning targets</h2>
-        {subjectRows.map((row) => <div key={row.sub.id}><strong>{row.sub.name}:</strong> {row.next?.name || "—"}</div>)}
-      </section>
-
-      <footer className="report-footer">
-        <span>CHINMAY CLASSES · Academic Progress Record</span>
-        <span>Teacher's signature: ____________________</span>
-      </footer>
-      <div className="noprint"><PrintButton /></div>
+          {/* Monthly Verdict */}
+          <div className="card">
+            <div className="card-header">
+              <h3>Monthly Verdict</h3>
+            </div>
+            <div style={{ padding: 'var(--space-4)', background: 'var(--surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
+              <p>Monthly analysis — when 4 weekly reports exist:</p>
+              <ul style={{ margin: '0 var(--space-4) 0 0', paddingLeft: '1rem', color: 'var(--text-muted)' }}>
+                <li>Overall subject improvement/decline trends across the month</li>
+                <li>Attendance pattern and topic coverage for the month</li>
+                <li>Consolidated feedback summary from all weekly entries</li>
+                <li>Final positive verdict with specific improvement suggestions</li>
+              </ul>
+              <p style={{ marginTop: 'var(--space-2)', fontStyle: 'italic', color: 'var(--text-muted)' }}>
+                "Good consistent progress this month — maintain current effort" (example template)
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { markWeeklyTest, clearMarks, deleteWeeklyTest } from "../../actions";
+import { markWeeklyTest, clearMarks, deleteWeeklyTest, saveWeeklyTestMarks } from "../../actions";
 import QuestionView from "@/components/QuestionView";
 import PdfSheet from "@/components/PdfSheet";
 import PrintButton from "@/components/PrintButton";
@@ -57,18 +57,42 @@ export default async function MarkTest({ params, searchParams }) {
       {searchParams?.saved && <div className="alert alert--success" style={{ marginBottom: 'var(--space-6)' }}>Marks saved successfully.</div>}
 
       <div className="card">
-        <h2>Questions ({questions.length})</h2>
+        <h2>Weekly Test Marks</h2>
         <p className="text-muted">
-          {Object.values(groups).map((g) => `${g.name} (${g.count})`).join(", ") || "General"}{" "}
-          <span className="badge badge--neutral" style={{ marginLeft: 'var(--space-2)' }}>
-            {marked.length > 0 ? "Marked" : "Needs marking"}
-          </span>
+          Enter marks obtained and total per subject. System will calculate % and show verdict.
         </p>
-        {questions.length === 0 && (
-          <div className="alert alert--danger">
-            No questions found for this test. Delete it and generate again after approving some worksheets.
+        {searchParams?.error && <div className="alert alert--danger" style={{ marginBottom: 'var(--space-6)' }}>{searchParams.error}</div>}
+        {searchParams?.saved && <div className="alert alert--success" style={{ marginBottom: 'var(--space-6)' }}>Marks saved and verdict calculated.</div>}
+
+        <form action={saveWeeklyTestMarks.bind(null, t.id)}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            {subjectGroups.map(([k, g]) => (
+              <div key={k} className="form-group" style={{ marginBottom: 0 }}>
+                <label className="form-label">{g.name} — obtained / total</label>
+                <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
+                  <input name={`obt_${k}`} type="number" min="0" step="any" placeholder="0" required className="form-input" style={{ flex: 1, justifyContent: 'center', textAlign: 'center' }} />
+                  <span className="text-muted" style={{ margin: '0', flexShrink: 0 }}>/</span>
+                  <input name={`total_${k}`} type="number" min="1" step="any" required className="form-input" style={{ width: 80, justifyContent: 'center', textAlign: 'center' }} />
+                </div>
+              </div>
+            ))}
           </div>
-        )}
+
+          <div>
+            <label className="form-label">Your feedback</label>
+            <textarea name="feedback" rows={3} className="form-input" style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}></textarea>
+          </div>
+
+          <div style={{ marginTop: 'var(--space-4)', display: 'flex', justifyContent: 'flex-end' }}>
+            <SubmitButton pendingText="Saving marks…" className="btn btn--primary btn--lg">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
+                <path d="M22 11.08V12a10 10 0 0 1-5.93-9.14"/>
+                <polyline points="22 4 12 14.01 9 11.01"/>
+              </svg>
+              Save marks & Calculate Verdict
+            </SubmitButton>
+          </div>
+        </form>
       </div>
 
       {marked.length > 0 && (
@@ -104,38 +128,13 @@ export default async function MarkTest({ params, searchParams }) {
       {marked.length === 0 && questions.length > 0 && (
         <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
           <div className="card-header">
-            <h2 className="card-title">Mark the test</h2>
+            <h2 className="card-title">Verdict</h2>
           </div>
-          <form action={markWeeklyTest.bind(null, t.id)}>
-            <input type="hidden" name="subject_ids" value={subjectGroups.map(([k]) => k).join(",")} />
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              {subjectGroups.map(([k, g]) => (
-                <div key={k} className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">{g.name} — obtained / total</label>
-                  <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
-                    <input name={`obt_${k}`} type="number" min="0" step="any" placeholder="0" required className="form-input" style={{ flex: 1, justifyContent: 'center', textAlign: 'center' }} />
-                    <span className="text-muted" style={{ margin: '0', flexShrink: 0 }}>/</span>
-                    <input name={`total_${k}`} type="number" min="1" step="any" defaultValue={g.count} required className="form-input" style={{ width: 80, justifyContent: 'center', textAlign: 'center' }} />
-                  </div>
-                </div>
-              ))}
+          {searchParams?.verdict && (
+            <div style={{ padding: 'var(--space-4)', background: 'var(--surface-hover)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', marginBottom: 'var(--space-4)' }}>
+              <strong>{searchParams.verdict}</strong>
             </div>
-
-            <p className="text-muted" style={{ marginTop: 'var(--space-4)', fontSize: '0.875rem' }}>
-              Default total per subject = its question count (1 mark each). Change it if you weight differently.
-            </p>
-
-            <div style={{ marginTop: 'var(--space-5)', display: 'flex', justifyContent: 'flex-end' }}>
-              <SubmitButton pendingText="Saving marks…" className="btn btn--primary btn--lg">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
-                  <path d="M22 11.08V12a10 10 0 0 1-5.93-9.14"/>
-                  <polyline points="22 4 12 14.01 9 11.01"/>
-                </svg>
-                Save marks
-              </SubmitButton>
-            </div>
-          </form>
+          )}
         </div>
       )}
 

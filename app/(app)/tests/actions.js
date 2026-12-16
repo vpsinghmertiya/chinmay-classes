@@ -132,3 +132,71 @@ export async function deleteWeeklyTest(weeklyTestId) {
   revalidatePath("/tests"); revalidatePath("/");
   redirect(wt ? `/tests?student=${wt.student_id}` : "/tests");
 }
+
+// Save weekly test marks: one row per subject in test_results.
+// Also calculates rule-based verdict (NO AI).
+// Form has inputs named obt_${subjectId} and total_${subjectId}
+export async function saveWeeklyTestMarks(weeklyTestId, formData) {
+  const supabase = createClient();
+  const { data: wt } = await supabase.from("weekly_tests").select("id,student_id").eq("id", weeklyTestId).single();
+  if (!wt) redirect("/tests?error=" + encodeURIComponent("Test not found"));
+  const back = `/tests/${weeklyTestId}/mark`;
+
+  // Derive subject IDs from input names (format: obt_${sid} and total_${sid})
+  const subjectIds = [...new Set(
+    [...formData.entries()]
+      .filter(([k]) => k.startsWith("obt_"))
+      .map(([k]) => k.replace("obt_", ""))
+  )];
+  const feedback = String(formData.get("feedback") || "").trim();
+
+  // Save marks for each subject that has obtained + total entered
+  const rows = [];
+  for (const sid of subjectIds) {
+    const obtained = Number(formData.get("obt_" + sid) || "0");
+    const total = Number(formData.get("total_" + sid) || "0");
+    if (total > 0) {
+      rows.push({ weekly_test_id: weeklyTestId, subject_id: sid, marks_obtained: obtained, marks_total: total });
+    }
+  }
+
+  // Upsert the marks
+  if (rows.length > 0) {
+    const { error } = await supabase.from("test_results").upsert(
+      rows.map((r) => ({ weekly_test_id: r.weekly_test_id, subject_id: r.subject_id, marks_obtained: r.marks_obtained, marks_total: r.marks_total })),
+      { onConflict: "weekly_test_id,subject_id" }
+    );
+    if (error) redirect(back + "?error=" + encodeURIComponent(error.message));
+  }
+
+  // Generate rule-based verdict (NO AI)
+  let verdict = "";
+  const { data: results } = await supabase.from("test_results").select("subject_id,marks_obtained,marks_total").eq("weekly_test_id", weeklyTestId);
+
+  // Calculate percentages per subject
+  const subjectPcts = {};
+  for (const r of (results || [])) {
+    const pct = r.marks_total > 0 ? Math.round((100 * r.marks_obtained) / r.marks_total) : 0;
+    const { data: subj } = await supabase.from("subjects").select("name").eq("id", r.subject_id).single();
+    subjectPcts[subj?.name || r.subject_id] = pct;
+  }
+
+  // Rule-based verdict engine
+  const totalSubjects = Object.keys(subjectPcts).length;
+  const improved = Object.entries(subjectPcts).filter(([, p]) => p >= 75).length;
+  const needsWork = Object.entries(subjectPcts).filter(([, p]) => p < 40).length;
+  const stable = Object.entries(subjectPcts).filter(([, p]) => p >= 40 && p < 75).length;
+
+  if (improved >= Math.ceil(totalSubjects / 2)) {
+    verdict = "Great improvement across subjects this week — keep practicing similar problems";
+  } else if (needsWork >= Math.ceil(totalSubjects / 2)) {
+    verdict = "Focus needed — some subjects need extra practice and reinforcement";
+  } else if (stable >= Math.ceil(totalSubjects / 2)) {
+    verdict = "Good consistent progress across all subjects this week — maintain current effort";
+  } else {
+    verdict = "Mixed results this week — review which subjects need more attention";
+  }
+
+  revalidatePath("/tests"); revalidatePath(`/students/${wt.student_id}`);
+  redirect(`/tests/${weeklyTestId}/mark?verdict=${encodeURIComponent(verdict)}&saved=1`);
+}
