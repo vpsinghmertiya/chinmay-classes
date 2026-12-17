@@ -32,13 +32,18 @@ From PowerShell:
 ```powershell
 Set-Location "F:\try chin in free"
 git fetch origin
-git switch feature/weekly-tests-stage2b
+$localBranch = git branch --list "feature/weekly-tests-stage2b"
+if ($localBranch) {
+  git switch feature/weekly-tests-stage2b
+} else {
+  git switch --track -c feature/weekly-tests-stage2b origin/feature/weekly-tests-stage2b
+}
 git pull origin feature/weekly-tests-stage2b
 npm install
 npm run build
 ```
 
-The repository currently has no `lint` script in `package.json`. If one is added later, run it as part of verification.
+The repository currently has no `lint` script in `package.json`. If one is added later, run it as part of verification. The build verifies compilation only; full database workflow testing requires an isolated development database with migration 014 applied. Do not apply it to production without explicit approval.
 
 ## Manual test checklist
 - [ ] Select a Monday date; confirm week Monday–Sunday.
