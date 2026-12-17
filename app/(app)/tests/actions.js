@@ -160,13 +160,21 @@ export async function saveWeeklyTestMarks(weeklyTestId, formData) {
     }
   }
 
-  // Upsert the marks
+  // Upsert the marks (delete existing for these subjects, then insert)
   if (rows.length > 0) {
-    const { error } = await supabase.from("test_results").upsert(
-      rows.map((r) => ({ weekly_test_id: r.weekly_test_id, subject_id: r.subject_id, marks_obtained: r.marks_obtained, marks_total: r.marks_total })),
-      { onConflict: "weekly_test_id,subject_id" }
+    const subjectIds = rows.map((r) => r.subject_id);
+    // Delete existing marks for these subjects in this test
+    const { error: delError } = await supabase.from("test_results")
+      .delete()
+      .eq("weekly_test_id", weeklyTestId)
+      .in("subject_id", subjectIds);
+    if (delError) redirect(back + "?error=" + encodeURIComponent(delError.message));
+
+    // Insert new marks
+    const { error: insError } = await supabase.from("test_results").insert(
+      rows.map((r) => ({ weekly_test_id: r.weekly_test_id, subject_id: r.subject_id, marks_obtained: r.marks_obtained, marks_total: r.marks_total }))
     );
-    if (error) redirect(back + "?error=" + encodeURIComponent(error.message));
+    if (insError) redirect(back + "?error=" + encodeURIComponent(insError.message));
   }
 
   // Generate rule-based verdict (NO AI)
