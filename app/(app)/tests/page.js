@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/dates";
-import { weekBounds, generateWeeklyTest } from "./actions";
+import { generateWeeklyTest } from "./actions";
+
+function weekBounds(dateStr) {
+  const start = new Date(dateStr + "T00:00:00Z");
+  start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+  const week_start = start.toISOString().slice(0, 10);
+  start.setUTCDate(start.getUTCDate() + 6);
+  return { week_start, week_end: start.toISOString().slice(0, 10) };
+}
 import SubmitButton from "@/components/SubmitButton";
 
 function isDate(value) {
