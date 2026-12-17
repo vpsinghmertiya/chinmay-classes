@@ -99,6 +99,7 @@ function percentage(obtained, total) {
 }
 
 function buildVerdict(currentResults, previousTests) {
+  if (!currentResults.length) return "No marks entered yet. Enter at least one subject result to calculate performance.";
   const improvements = [];
   const declines = [];
   const focus = [];
