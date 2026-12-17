@@ -1,127 +1,177 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { todayIST, daysAgoIST } from "@/lib/dates";
-import { generateWeeklyTest } from "./actions";
+import { todayIST } from "@/lib/dates";
+import { weekBounds, generateWeeklyTest } from "./actions";
 import SubmitButton from "@/components/SubmitButton";
 
-const STATUS_CONFIG = {
-  marked: { label: "Marked", className: "badge--success", icon: "check-circle" },
-  generated: { label: "Needs marking", className: "badge--warning", icon: "clock" },
-};
+function isDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
+  const d = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
 
-const STATUS_ICONS = {
-  "check-circle": <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>,
-  clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+const STATUS_CONFIG = {
+  marked: { label: "Marked", className: "badge--success" },
+  generated: { label: "Needs marking", className: "badge--warning" },
 };
 
 export default async function Tests({ searchParams }) {
   const supabase = createClient();
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(searchParams?.date || "") ? searchParams.date : todayIST();
+  const date = isDate(searchParams?.date) ? searchParams.date : todayIST();
+  const studentId = String(searchParams?.student || "");
+  const bounds = weekBounds(date);
+
   const [{ data: students }, { data: tests }] = await Promise.all([
-    supabase.from("students").select("id,name,class_id,classes(name)").eq("active", true).order("name"),
-    supabase.from("weekly_tests").select("*, students(name, classes(name))").order("week_end", { ascending: false }).limit(30),
+    supabase.from("students").select("id,name,class_id,classes(name)")
+      .eq("active", true).order("name"),
+    supabase.from("weekly_tests")
+      .select("id,student_id,week_start,week_end,status,subject_snapshot,students(name,classes(name))")
+      .order("week_end", { ascending: false }).limit(40),
   ]);
-  const since = daysAgoIST(6);
+
+  let subjectOptions = [];
+  let existingTest = null;
+  let selectedStudent = null;
+  let loadError = "";
+
+  if (studentId) {
+    const [{ data: student }, { data: assigned, error: assignedError }, { data: learning, error: learningError }, { data: existing, error: existingError }] = await Promise.all([
+      supabase.from("students").select("id,name,class_id").eq("id", studentId).maybeSingle(),
+      supabase.from("student_subjects").select("subject_id").eq("student_id", studentId),
+      supabase.from("daily_learning_records").select("subject_id,topic_id")
+        .eq("student_id", studentId).gte("record_date", bounds.week_start).lte("record_date", bounds.week_end),
+      supabase.from("weekly_tests").select("id,subject_snapshot,status")
+        .eq("student_id", studentId).eq("week_end", bounds.week_end).maybeSingle(),
+    ]);
+
+    selectedStudent = student || null;
+    existingTest = existing || null;
+    if (assignedError || learningError || existingError) loadError = "Could not load the student's subject information. Please refresh.";
+    if (student) {
+      const assignedIds = new Set((assigned || []).map((r) => r.subject_id).filter(Boolean));
+      const suggestedIds = new Set((learning || []).map((r) => r.subject_id).filter(Boolean));
+      const allIds = [...new Set([...assignedIds, ...suggestedIds])];
+      if (allIds.length) {
+        const { data: subjects, error } = await supabase.from("subjects").select("id,name")
+          .in("id", allIds).order("name");
+        if (error) loadError = "Could not load subject names. Please refresh.";
+        subjectOptions = (subjects || []).map((subject) => ({
+          ...subject,
+          suggested: suggestedIds.has(subject.id),
+          topicCount: new Set((learning || []).filter((r) => r.subject_id === subject.id && r.topic_id).map((r) => r.topic_id)).size,
+        }));
+      }
+    }
+  }
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
-        <div>
-          <h1 className="page-title">Weekly tests</h1>
-          <p className="page-subtitle">Generate and manage weekly assessment tests</p>
-        </div>
+      <div style={{ marginBottom: "var(--space-6)" }}>
+        <h1 className="page-title">Weekly tests</h1>
+        <p className="page-subtitle">Create one weekly assessment per student, choose subjects, and record marks.</p>
       </div>
 
-      {searchParams?.error && <div className="alert alert--danger" style={{ marginBottom: 'var(--space-6)' }}>{searchParams.error}</div>}
+      {searchParams?.error && <div className="alert alert--danger" style={{ marginBottom: "var(--space-5)" }}>{searchParams.error}</div>}
 
-      <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
-        <div className="card-header">
-          <h2 className="card-title">Generate a test</h2>
-        </div>
-        <p className="text-muted" style={{ marginBottom: 'var(--space-5)' }}>
-          Reuses approved questions from the week&apos;s worksheets (last 7 days of topics). Sunday is test day by tradition, but you can generate any day.
-        </p>
-        <form action={generateWeeklyTest}>
-          <div className="form-row" style={{ marginBottom: 'var(--space-4)', gap: 'var(--space-4)' }}>
-            <div className="form-group" style={{ flex: 1, minWidth: 220, marginBottom: 0 }}>
-              <label htmlFor="student_id" className="form-label">Student</label>
-              <select id="student_id" name="student_id" required defaultValue="" className="form-select" style={{ paddingTop: '14px', paddingBottom: '14px' }}>
-                <option value="" disabled>Select student</option>
-                {(students || []).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.classes?.name}</option>)}
+      <div className="card" style={{ marginBottom: "var(--space-6)" }}>
+        <div className="card-header"><h2 className="card-title">1. Choose student and week</h2></div>
+        <form method="get" action="/tests">
+          <div className="form-row" style={{ gap: "var(--space-4)" }}>
+            <div className="form-group" style={{ flex: 1, minWidth: 220 }}>
+              <label htmlFor="student" className="form-label">Student</label>
+              <select id="student" name="student" required defaultValue={studentId} className="form-select">
+                <option value="">Select student</option>
+                {(students || []).map((student) => (
+                  <option key={student.id} value={student.id}>{student.name} · {student.classes?.name || "Class"}</option>
+                ))}
               </select>
             </div>
-            <div className="form-group" style={{ minWidth: 180, marginBottom: 0 }}>
-              <label htmlFor="date" className="form-label">Date (week containing this date)</label>
-              <input type="date" id="date" name="date" defaultValue={date} className="form-input" style={{ paddingTop: '14px', paddingBottom: '14px' }} />
-            </div>
-            <div className="form-group" style={{ minWidth: 120, marginBottom: 0 }}>
-              <label htmlFor="count" className="form-label">Questions</label>
-              <input type="number" id="count" name="count" min="5" max="20" defaultValue={10} className="form-input" style={{ paddingTop: '14px', paddingBottom: '14px' }} />
+            <div className="form-group" style={{ minWidth: 180 }}>
+              <label htmlFor="date" className="form-label">Any date in the test week</label>
+              <input id="date" name="date" type="date" defaultValue={date} required className="form-input" />
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-            <SubmitButton pendingText="Generating test…" className="btn btn--primary btn--lg">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-                <polyline points="10 9 9 9 8 9"/>
-              </svg>
-              Generate test
-            </SubmitButton>
-          </div>
+          <button type="submit" className="btn btn--secondary">Load subject suggestions</button>
         </form>
+        {studentId && (
+          <p className="text-muted" style={{ marginTop: "var(--space-4)", marginBottom: 0 }}>
+            Selected week: <strong>{bounds.week_start}</strong> to <strong>{bounds.week_end}</strong> (Monday–Sunday).
+          </p>
+        )}
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Recent tests</h2>
+      {studentId && (
+        <div className="card" style={{ marginBottom: "var(--space-6)" }}>
+          <div className="card-header"><h2 className="card-title">2. Choose subjects</h2></div>
+          {loadError && <div className="alert alert--danger">{loadError}</div>}
+          {!selectedStudent && !loadError && <div className="alert alert--warning">Student not found or inactive.</div>}
+          {existingTest && (
+            <div className="alert alert--success">
+              A weekly test already exists for this student and week.{" "}
+              <Link href={`/tests/${existingTest.id}/mark`}>Open and edit that test</Link>.
+            </div>
+          )}
+          {!existingTest && selectedStudent && !loadError && (
+            <>
+              <p className="text-muted" style={{ marginBottom: "var(--space-4)" }}>
+                Subjects studied during this Monday–Sunday week are suggested and preselected. You make the final selection. Assigned subjects can also be added.
+              </p>
+              {subjectOptions.length === 0 ? (
+                <div className="alert alert--warning">
+                  No assigned subjects or learning records were found. Add subjects to this student or record Daily Learning first.
+                </div>
+              ) : (
+                <form action={generateWeeklyTest}>
+                  <input type="hidden" name="student_id" value={studentId} />
+                  <input type="hidden" name="date" value={date} />
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
+                    {subjectOptions.map((subject) => (
+                      <label key={subject.id} style={{ display: "flex", alignItems: "flex-start", gap: "var(--space-3)", padding: "var(--space-3)", border: "1px solid var(--border)", borderRadius: "var(--radius-md)", background: "var(--surface-hover)" }}>
+                        <input type="checkbox" name="subject_ids" value={subject.id} defaultChecked={subject.suggested} style={{ marginTop: 4 }} />
+                        <span>
+                          <strong>{subject.name}</strong>
+                          <span className="text-muted" style={{ display: "block", fontSize: "0.82rem" }}>
+                            {subject.suggested ? `Suggested · ${subject.topicCount} topic(s) studied` : "Assigned subject"}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <SubmitButton pendingText="Creating weekly test…" className="btn btn--primary btn--lg">
+                    Create weekly test
+                  </SubmitButton>
+                </form>
+              )}
+            </>
+          )}
         </div>
+      )}
+
+      <div className="card">
+        <div className="card-header"><h2 className="card-title">Recent tests</h2></div>
         {(tests || []).length === 0 ? (
-          <div className="empty-state" style={{ padding: 'var(--space-10) var(--space-6)' }}>
-            <svg className="empty-state__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-              <line x1="16" y1="13" x2="8" y2="13"/>
-              <line x1="16" y1="17" x2="8" y2="17"/>
-              <polyline points="10 9 9 9 8 9"/>
-            </svg>
+          <div className="empty-state" style={{ padding: "var(--space-8)" }}>
             <h3 className="empty-state__title">No tests yet</h3>
-            <p className="empty-state__message">Generate your first weekly test above.</p>
+            <p className="empty-state__message">Choose a student and create the first weekly test above.</p>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-            {(tests || []).map((t) => {
-              const config = STATUS_CONFIG[t.status] || { label: t.status, className: "badge--neutral", icon: "circle" };
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+            {(tests || []).map((test) => {
+              const config = STATUS_CONFIG[test.status] || { label: test.status, className: "badge--neutral" };
+              const count = Array.isArray(test.subject_snapshot) ? test.subject_snapshot.length : 0;
               return (
-                <Link
-                  key={t.id}
-                  href={`/tests/${t.id}/mark`}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: 'var(--space-4)',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--surface-hover)',
-                    border: '1px solid var(--border)',
-                    color: 'var(--text)',
-                    textDecoration: 'none',
-                    transition: 'box-shadow var(--transition-fast), border-color var(--transition-fast)',
-                  }}
-                >
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', marginBottom: 'var(--space-1)' }}>
-                      <span style={{ fontWeight: 600, fontSize: '1rem' }}>{t.students?.name}</span>
-                      {t.students?.classes?.name && <span className="badge badge--neutral">{t.students.classes.name}</span>}
-                    </div>
-                    <span className="text-muted" style={{ fontSize: '0.875rem' }}>Week {t.week_start} → {t.week_end}</span>
-                  </div>
-                  <span className={`badge ${config.className}`} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
-                    {STATUS_ICONS[config.icon]}
-                    {config.label}
+                <Link key={test.id} href={`/tests/${test.id}/mark`} style={{
+                  display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-3)",
+                  padding: "var(--space-4)", borderRadius: "var(--radius-md)", background: "var(--surface-hover)",
+                  border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none",
+                }}>
+                  <span style={{ minWidth: 0 }}>
+                    <strong style={{ display: "block" }}>{test.students?.name || "Student"} · {test.students?.classes?.name || ""}</strong>
+                    <span className="text-muted" style={{ fontSize: "0.875rem" }}>
+                      {test.week_start} → {test.week_end} · {count} subject(s)
+                    </span>
                   </span>
+                  <span className={`badge ${config.className}`}>{config.label}</span>
                 </Link>
               );
             })}
