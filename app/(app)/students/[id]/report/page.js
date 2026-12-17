@@ -23,7 +23,7 @@ function performanceLabel(value) {
   return "Focus required";
 }
 
-export default async function Report({ params }) {
+export default async function Report({ params, searchParams }) {
   const supabase = createClient();
   const { data: s } = await supabase.from("students")
     .select("*, classes(name), schools(name)")
@@ -46,7 +46,7 @@ export default async function Report({ params }) {
       .eq("student_id", s.id).order("record_date", { ascending: false })
       .order("created_at", { ascending: false }).limit(1000),
     supabase.from("weekly_tests")
-      .select("id,week_start,week_end,test_results(marks_obtained,marks_total,subjects(name))")
+      .select("id,week_start,week_end,subject_snapshot,feedback,verdict,test_results(id,subject_id,marks_obtained,marks_total,subjects(name))")
       .eq("student_id", s.id).order("week_end", { ascending: false }),
     supabase.from("class_test_marks")
       .select("worksheet_id,student_id,marks_obtained,marks_total")
@@ -75,21 +75,28 @@ export default async function Report({ params }) {
       .map((topic) => `${row.sub.name}: ${topic.name} (${STATUS_LABEL[progress[topic.id].status]})`)
   );
 
-  // Individual weekly-test results: one result row per subject assessed.
+  // Weekly results use the saved subject snapshot, not today's subject assignments.
+  // Only saved result rows are included; subjects with blank marks are not zeroes.
   const testRows = [];
   for (const test of weeklyTests || []) {
+    const snapshot = Array.isArray(test.subject_snapshot) ? test.subject_snapshot : [];
+    const snapshotNames = Object.fromEntries(snapshot.map((subject) => [subject.subject_id, subject.name]));
     for (const result of test.test_results || []) {
-      const obtained = Number(result.marks_obtained || 0);
-      const total = Number(result.marks_total || 0);
-      if (total <= 0) continue;
+      const obtained = Number(result.marks_obtained);
+      const total = Number(result.marks_total);
+      if (!Number.isFinite(obtained) || !Number.isFinite(total) || total <= 0) continue;
+      const subjectName = snapshotNames[result.subject_id] || result.subjects?.name || "Subject";
       testRows.push({
-        id: `weekly-${test.id}-${result.subjects?.name || "subject"}`,
+        id: `weekly-${test.id}-${result.subject_id}`,
+        weeklyTestId: test.id,
         date: test.week_end,
         title: "Weekly Assessment",
-        subject: result.subjects?.name || "Subject",
+        subject: subjectName,
         obtained,
         total,
         percentage: percent(obtained, total),
+        feedback: test.feedback || "",
+        verdict: test.verdict || "",
         type: "Weekly test",
       });
     }
@@ -125,12 +132,16 @@ export default async function Report({ params }) {
   const totalObtained = testRows.reduce((a, row) => a + row.obtained, 0);
   const totalPossible = testRows.reduce((a, row) => a + row.total, 0);
   const overallPercentage = totalPossible > 0 ? percent(totalObtained, totalPossible) : null;
-  const subjectPerformance = subjects.map((sub) => {
-    const rows = testRows.filter((row) => row.subject === sub.name);
+  const subjectPerformance = [...new Set(testRows.map((row) => row.subject))].map((name) => {
+    const rows = testRows.filter((row) => row.subject === name);
     const obtained = rows.reduce((a, row) => a + row.obtained, 0);
     const total = rows.reduce((a, row) => a + row.total, 0);
-    return { name: sub.name, count: rows.length, obtained, total, percentage: total ? percent(obtained, total) : null };
+    return { name, count: rows.length, obtained, total, percentage: total ? percent(obtained, total) : null };
   }).filter((row) => row.count > 0);
+  const weeklyOnlyRows = testRows.filter((row) => row.type === "Weekly test");
+  const weeklyObtained = weeklyOnlyRows.reduce((a, row) => a + row.obtained, 0);
+  const weeklyPossible = weeklyOnlyRows.reduce((a, row) => a + row.total, 0);
+  const weeklyCombinedPercentage = weeklyPossible > 0 ? percent(weeklyObtained, weeklyPossible) : null;
   const chartRows = [...testRows].reverse().slice(-12).map((row) => ({
     label: `${(row.date || "").slice(5)} · ${row.subject.slice(0, 9)}`,
     value: row.percentage,
@@ -155,14 +166,10 @@ export default async function Report({ params }) {
 
       {/* Tab navigation */}
       <div className="report-tabs">
-        <button className={tab === "weekly" ? "btn btn--primary" : "btn btn--secondary"}
-          onClick={() => window.location.href = `/students/${s.id}/report?tab=weekly`}>
-          Weekly
-        </button>
-        <button className={tab === "monthly" ? "btn btn--primary" : "btn btn--secondary"}
-          onClick={() => window.location.href = `/students/${s.id}/report?tab=monthly`}>
-          Monthly
-        </button>
+        <Link className={tab === "weekly" ? "btn btn--primary" : "btn btn--secondary"}
+          href={`/students/${s.id}/report?tab=weekly`}>Weekly</Link>
+        <Link className={tab === "monthly" ? "btn btn--primary" : "btn btn--secondary"}
+          href={`/students/${s.id}/report?tab=monthly`}>Monthly</Link>
       </div>
 
       {/* Weekly Tab Content */}
@@ -179,7 +186,7 @@ export default async function Report({ params }) {
               {records && records.length > 0 && (
                 <div>
                   <p>Recent learning records: {records.length}</p>
-                  <p>Topics studied recently: {new Set(records.map((r) => r.topic_id).filter(Boolean))}.size</p>
+                  <p>Topics studied recently: {new Set(records.map((r) => r.topic_id).filter(Boolean)).size}</p>
                 </div>
               )}
             </div>
@@ -196,24 +203,23 @@ export default async function Report({ params }) {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                   {weeklyTests?.map((test) => {
-                    const testPcts = (test.test_results || []).map((r) => {
-                      const obtained = Number(r.marks_obtained || 0);
-                      const total = Number(r.marks_total || 0);
-                      return total > 0 ? Math.round((100 * obtained) / total) : 0;
-                    });
-                    const avgPct = testPcts.length > 0 ? Math.round(testPcts.reduce((a, b) => a + b, 0) / testPcts.length) : 0;
-                    const verdict = test.searchParams?.verdict || "";
+                    const results = test.test_results || [];
+                    const obtainedTotal = results.reduce((sum, r) => sum + Number(r.marks_obtained), 0);
+                    const possibleTotal = results.reduce((sum, r) => sum + Number(r.marks_total), 0);
+                    const avgPct = possibleTotal > 0 ? percent(obtainedTotal, possibleTotal) : null;
+                    const verdict = test.verdict || "";
 
                     return (
                       <div key={test.id} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', border: '1px solid var(--border)', marginBottom: 'var(--space-3)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-1)' }}>
                           <span>Week {test.week_start} → {test.week_end}</span>
-                          <span>{avgPct}% avg</span>
+                          <span>{avgPct === null ? "No marks entered" : `${avgPct}% combined`}</span>
                         </div>
                         {verdict && <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>{verdict}</p>}
+                        {test.feedback && <p style={{ fontSize: '0.875rem', margin: 'var(--space-1) 0' }}>Teacher feedback: {test.feedback}</p>}
                         <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                           {(test.test_results || []).map((r) => {
-                            const sub = r.subjects?.name || "Subject";
+                            const sub = (Array.isArray(test.subject_snapshot) ? test.subject_snapshot.find((item) => item.subject_id === r.subject_id)?.name : null) || r.subjects?.name || "Subject";
                             const pct = r.marks_total > 0 ? Math.round((100 * Number(r.marks_obtained)) / Number(r.marks_total)) : 0;
                             return <span key={r.id}>{sub}: {pct}%</span>;
                           })}
@@ -225,6 +231,25 @@ export default async function Report({ params }) {
               )}
             </div>
           </div>
+
+          {weeklyOnlyRows.length > 0 && (
+            <div className="card" style={{ marginTop: "var(--space-4)" }}>
+              <div className="card-header"><h3>Weekly test summary</h3></div>
+              <div style={{ padding: "var(--space-4)" }}>
+                <p><strong>Combined result:</strong> {weeklyObtained} / {weeklyPossible} ({weeklyCombinedPercentage}%) across entered marks.</p>
+                <h4>Subject-wise performance</h4>
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                  {subjectPerformance.filter((row) => weeklyOnlyRows.some((testRow) => testRow.subject === row.name)).map((row) => (
+                    <div key={row.name} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", borderBottom: "1px solid var(--border)", padding: "var(--space-2) 0" }}>
+                      <span>{row.name} · {row.count} result(s)</span>
+                      <strong>{row.obtained}/{row.total} ({row.percentage}%)</strong>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-muted" style={{ fontSize: "0.82rem", marginBottom: 0 }}>Subjects without entered marks are excluded, not counted as zero.</p>
+              </div>
+            </div>
+          )}
 
           {/* Verdict display */}
           {searchParams?.verdict && (
