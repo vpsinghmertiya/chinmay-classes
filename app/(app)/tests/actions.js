@@ -12,7 +12,7 @@ function validDate(value) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
-export function weekBounds(dateStr) {
+function weekBounds(dateStr) {
   const start = weekStart(dateStr);
   const end = new Date(start + "T00:00:00Z");
   end.setUTCDate(end.getUTCDate() + 6);
