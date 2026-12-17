@@ -142,6 +142,12 @@ export default async function Report({ params, searchParams }) {
   const weeklyObtained = weeklyOnlyRows.reduce((a, row) => a + row.obtained, 0);
   const weeklyPossible = weeklyOnlyRows.reduce((a, row) => a + row.total, 0);
   const weeklyCombinedPercentage = weeklyPossible > 0 ? percent(weeklyObtained, weeklyPossible) : null;
+  const weeklySubjectPerformance = [...new Set(weeklyOnlyRows.map((row) => row.subject))].map((name) => {
+    const rows = weeklyOnlyRows.filter((row) => row.subject === name);
+    const obtained = rows.reduce((sum, row) => sum + row.obtained, 0);
+    const total = rows.reduce((sum, row) => sum + row.total, 0);
+    return { name, count: rows.length, obtained, total, percentage: total > 0 ? percent(obtained, total) : null };
+  });
   const chartRows = [...testRows].reverse().slice(-12).map((row) => ({
     label: `${(row.date || "").slice(5)} · ${row.subject.slice(0, 9)}`,
     value: row.percentage,
@@ -239,7 +245,7 @@ export default async function Report({ params, searchParams }) {
                 <p><strong>Combined result:</strong> {weeklyObtained} / {weeklyPossible} ({weeklyCombinedPercentage}%) across entered marks.</p>
                 <h4>Subject-wise performance</h4>
                 <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                  {subjectPerformance.filter((row) => weeklyOnlyRows.some((testRow) => testRow.subject === row.name)).map((row) => (
+                  {weeklySubjectPerformance.map((row) => (
                     <div key={row.name} style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-3)", borderBottom: "1px solid var(--border)", padding: "var(--space-2) 0" }}>
                       <span>{row.name} · {row.count} result(s)</span>
                       <strong>{row.obtained}/{row.total} ({row.percentage}%)</strong>
