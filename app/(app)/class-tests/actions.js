@@ -146,6 +146,57 @@ export async function deleteGroupTest(worksheetId) {
   redirect("/class-tests");
 }
 
+// Quick marks entry: enter marks for all students in a class/subject in one screen.
+// No worksheet, no questions — just marks per student.
+// formData should have: class_id, subject_id, date, total_marks, and inputs m_{studentId}
+export async function quickMarksEntry(worksheetId, formData) {
+  const supabase = createClient();
+  const back = `/class-tests/${worksheetId}`;
+
+  const classId = Number(formData.get("class_id"));
+  const subjectId = String(formData.get("subject_id") || "");
+  const totalMarks = Math.max(1, Number(formData.get("total_marks") || "10"));
+  const date = String(formData.get("date") || "") || todayIST();
+
+  if (!classId || !subjectId) redirect(back + "&error=" + encodeURIComponent("Choose a class and subject"));
+
+  const [{ data: cls }, { data: sub }] = await Promise.all([
+    supabase.from("classes").select("id,name").eq("id", classId).single(),
+    supabase.from("subjects").select("id,name").eq("id", subjectId).single(),
+  ]);
+  if (!cls || !sub) redirect(back + "&error=" + encodeURIComponent("Class or subject not found"));
+
+  // Get all active students in this class
+  const { data: students } = await supabase.from("students")
+    .select("id,name").eq("class_id", classId).eq("active", true).order("name");
+  if (!students?.length) redirect(back + "&error=" + encodeURIComponent("No active students in this class"));
+
+  // Collect marks for each student
+  const rows = [];
+  for (const s of students) {
+    const raw = String(formData.get(`m_${s.id}`) || "").trim();
+    const obtained = raw === "" ? null : Number(raw);
+    if (obtained !== null && obtained >= 0) {
+      rows.push({ worksheet_id: worksheetId, student_id: s.id, marks_obtained: obtained, marks_total: totalMarks });
+    }
+  }
+
+  // Upsert: delete old records for this worksheet, insert new ones
+  if (rows.length > 0) {
+    // Delete old
+    await supabase.from("class_test_marks").delete().eq("worksheet_id", worksheetId);
+    // Insert new
+    const { error } = await supabase.from("class_test_marks").insert(
+      rows.map((r) => ({ worksheet_id: r.worksheet_id, student_id: r.student_id, marks_obtained: r.marks_obtained, marks_total: r.marks_total }))
+    );
+    if (error) redirect(back + "?error=" + encodeURIComponent(error.message));
+  }
+
+  revalidatePath("/class-tests");
+  revalidatePath(`/students`);
+  redirect(back + "?saved=1");
+}
+
 // Save marks for a group test: one number per student (obtained out of worksheet's total_marks).
 // Upserts class_test_marks. An intentionally cleared field (empty string for a student who
 // previously had marks) deletes the old record; untouched fields are left alone.
