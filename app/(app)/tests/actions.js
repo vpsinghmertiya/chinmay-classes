@@ -13,13 +13,12 @@ function weekBounds(dateStr) {
   return { week_start: start, week_end: d.toISOString().slice(0, 10) };
 }
 
-// Generate a weekly assessment test: approved questions from the question bank,
-// taken from the topics taught to this student in the last 7 days (fallback: any taught topic).
+// Generate a weekly assessment test: based on topics studied this week (from daily_learning_records).
+// NO question bank, NO worksheet generation — purely marks entry for subjects studied.
 export async function generateWeeklyTest(formData) {
   const supabase = createClient();
   const studentId = String(formData.get("student_id") || "");
   const dateStr = String(formData.get("date") || "") || todayIST();
-  const count = Math.min(20, Math.max(5, Number(formData.get("count")) || 10));
   const back = `/tests?date=${dateStr}`;
   if (!studentId) redirect(back + "&error=" + encodeURIComponent("Choose a student first"));
 
@@ -30,58 +29,39 @@ export async function generateWeeklyTest(formData) {
   const { data: existing } = await supabase.from("weekly_tests").select("id").eq("student_id", studentId).eq("week_end", bounds.week_end).maybeSingle();
   if (existing) redirect(`/tests/${existing.id}/mark`);
 
+  // Get subjects studied this week from daily_learning_records
   const since = daysAgoIST(6);
   const { data: recs } = await supabase.from("daily_learning_records")
-    .select("topic_id").eq("student_id", studentId).gte("record_date", since);
-  let topicIds = [...new Set((recs || []).map((r) => r.topic_id).filter(Boolean))];
-  if (!topicIds.length) {
+    .select("topic_id, subject_id")
+    .eq("student_id", studentId)
+    .gte("record_date", since);
+
+  // Get unique subject_ids from this week's records
+  const subjectIds = [...new Set((recs || []).map((r) => r.subject_id).filter(Boolean))];
+  if (!subjectIds.length) {
+    // Fallback: check older records for any subjects
     const { data: older } = await supabase.from("daily_learning_records")
-      .select("topic_id").eq("student_id", studentId).order("record_date", { ascending: false }).limit(100);
-    topicIds = [...new Set((older || []).map((r) => r.topic_id).filter(Boolean))].slice(0, 10);
-  }
-  if (!topicIds.length) redirect(back + "&error=" + encodeURIComponent("No taught topics yet for this student. Record some learning first."));
-
-  const { data: bank } = await supabase.from("question_bank")
-    .select("id,content,answer,topic_id")
-    .in("topic_id", topicIds).eq("approved", true).limit(300);
-  const pool = (bank || []).filter((q) => q.content?.type);
-  if (!pool.length) redirect(back + "&error=" + encodeURIComponent("No saved questions yet. Generate and approve worksheets first — their questions are reused here."));
-
-  // Round-robin across topics so the test covers the week's subjects; easier questions first.
-  const byTopic = {};
-  pool.forEach((q) => { (byTopic[q.topic_id] ||= []).push(q); });
-  Object.values(byTopic).forEach((arr) => arr.sort((a, b) => (a.difficulty || 1) - (b.difficulty || 1)));
-  const picked = [];
-  let added = true;
-  while (picked.length < count && added) {
-    added = false;
-    for (const arr of Object.values(byTopic)) {
-      if (picked.length >= count) break;
-      if (arr.length) { picked.push(arr.shift()); added = true; }
+      .select("subject_id")
+      .eq("student_id", studentId)
+      .order("record_date", { ascending: false })
+      .limit(100);
+    const olderSubjectIds = [...new Set((older || []).map((r) => r.subject_id).filter(Boolean))];
+    if (!olderSubjectIds.length) {
+      redirect(back + "&error=" + encodeURIComponent("No taught subjects yet for this student. Record some learning first."));
     }
+    // Use older subjects
+    subjectIds.push(...olderSubjectIds);
   }
 
-  // Subject of each question's topic; worksheet anchor = subject of the first question.
-  const { data: tps } = await supabase.from("topics").select("id,subject_id,name").in("id", [...new Set(picked.map((q) => q.topic_id))]);
-  const topicById = Object.fromEntries((tps || []).map((t) => [t.id, t]));
-  const first = topicById[picked[0].topic_id];
-
-  const { data: w, error: we } = await supabase.from("worksheets").insert({
-    student_id: studentId, subject_id: first.subject_id, topic_id: first.id,
-    kind: "weekly_test", title: "Weekly Assessment Test",
-    worksheet_date: dateStr, status: "assigned", mode: "practice", difficulty: 3,
-  }).select("id").single();
-  if (we) redirect(back + "&error=" + encodeURIComponent(we.message));
-  const { error: qe } = await supabase.from("worksheet_questions").insert(
-    picked.map((q, i) => ({ worksheet_id: w.id, position: i + 1, content: q.content, answer: q.answer ?? q.content.answer ?? null, question_bank_id: q.id }))
-  );
-  if (qe) { await supabase.from("worksheets").delete().eq("id", w.id); redirect(back + "&error=" + encodeURIComponent(qe.message)); }
-
+  // Create weekly_test record WITHOUT worksheet (worksheet_id = null)
   const { data: wt, error: wte } = await supabase.from("weekly_tests").insert({
-    student_id: studentId, week_start: bounds.week_start, week_end: bounds.week_end,
-    status: "generated", worksheet_id: w.id,
+    student_id: studentId,
+    week_start: bounds.week_start,
+    week_end: bounds.week_end,
+    status: "generated",
+    worksheet_id: null, // No worksheet needed
   }).select("id").single();
-  if (wte) { await supabase.from("worksheets").delete().eq("id", w.id); redirect(back + "&error=" + encodeURIComponent(wte.message)); }
+  if (wte) redirect(back + "&error=" + encodeURIComponent(wte.message));
 
   revalidatePath("/tests"); revalidatePath(`/students/${studentId}`);
   redirect(`/tests/${wt.id}/mark`);

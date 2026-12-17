@@ -1,44 +1,35 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { markWeeklyTest, clearMarks, deleteWeeklyTest, saveWeeklyTestMarks } from "../../actions";
-import QuestionView from "@/components/QuestionView";
-import PdfSheet from "@/components/PdfSheet";
-import PrintButton from "@/components/PrintButton";
+import { clearMarks, deleteWeeklyTest, saveWeeklyTestMarks } from "../../actions";
 import SubmitButton from "@/components/SubmitButton";
-import { paginate } from "@/lib/pdfLayout";
+import { todayIST, daysAgoIST } from "@/lib/dates";
 
 export default async function MarkTest({ params, searchParams }) {
   const supabase = createClient();
   const { data: t } = await supabase.from("weekly_tests")
     .select("*, students(name, classes(name))").eq("id", params.id).maybeSingle();
   if (!t) notFound();
-  const { data: w } = t.worksheet_id
-    ? await supabase.from("worksheets").select("id").eq("id", t.worksheet_id).maybeSingle()
-    : { data: null };
-  const { data: qs } = w
-    ? await supabase.from("worksheet_questions").select("*, question_bank(topic_id, topics(subject_id, name))")
-      .eq("worksheet_id", w.id).order("position")
-    : { data: null };
-  const questions = (qs || []).map((q) => q.content);
 
-  const groups = {};
-  (qs || []).forEach((q) => {
-    const g = q.question_bank?.topics;
-    const key = g?.subject_id || "general";
-    (groups[key] ||= { name: g?.name || "General", count: 0 });
-    groups[key].count++;
+  // Get subjects studied this week from daily_learning_records
+  const since = daysAgoIST(6);
+  const { data: recs } = await supabase.from("daily_learning_records")
+    .select("topic_id, subject_id, topics(name)")
+    .eq("student_id", t.student_id)
+    .gte("record_date", since);
+
+  // Build subject groups from this week's records
+  const subjectMap = {};
+  (recs || []).forEach((r) => {
+    if (r.subject_id) {
+      subjectMap[r.subject_id] = subjectMap[r.subject_id] || { name: r.topics?.name || "Subject", count: 0 };
+      subjectMap[r.subject_id].count++;
+    }
   });
-  const subjectGroups = Object.entries(groups).filter(([k]) => k !== "general");
+  const subjectGroups = Object.entries(subjectMap);
+
   const { data: existing } = await supabase.from("test_results").select("*, subjects(name)").eq("weekly_test_id", t.id);
   const marked = existing || [];
-
-  const meta = {
-    title: "Weekly Assessment Test", studentName: t.students?.name || "", className: t.students?.classes?.name || "",
-    subjectName: subjectGroups.map(([, g]) => g.name).join(", ") || "Mixed",
-    date: t.week_end, topicName: "This week's topics",
-  };
-  const pages = paginate(questions, false);
 
   return (
     <>
@@ -125,7 +116,7 @@ export default async function MarkTest({ params, searchParams }) {
         </div>
       )}
 
-      {marked.length === 0 && questions.length > 0 && (
+      {marked.length === 0 && subjectGroups.length > 0 && (
         <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
           <div className="card-header">
             <h2 className="card-title">Verdict</h2>
@@ -138,24 +129,13 @@ export default async function MarkTest({ params, searchParams }) {
         </div>
       )}
 
-      <div className="card">
-        <div className="card-header">
-          <h2 className="card-title">Questions with answers</h2>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-          {(qs || []).map((q, i) => (
-            <div key={q.id} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', border: '1px solid var(--border)' }}>
-              <QuestionView q={q.content} n={i + 1} showAnswer />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {questions.length > 0 && (
-        <div style={{ marginTop: 'var(--space-6)', display: 'flex', gap: 'var(--space-3)' }}>
-          <PrintButton />
-          <div aria-hidden style={{ position: "absolute", left: -10000, top: 0 }}>
-            <PdfSheet pages={pages} meta={meta} answers={false} />
+      {subjectGroups.length === 0 && (
+        <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
+          <div className="card-header">
+            <h2 className="card-title">No subjects found</h2>
+          </div>
+          <div className="alert alert--warning">
+            No subjects studied this week. Add daily learning records first, then generate the weekly test.
           </div>
         </div>
       )}
