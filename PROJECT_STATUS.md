@@ -38,3 +38,10 @@
 - Classes 3–10 topics: added via bulk box on Topics page.
 - PDF text is browser-rendered (image) so Hindi/emoji always print correctly.
 - Weekly test per-student pool grows as more worksheets are approved; Class Tests can fall back to AI if the bank is empty.
+
+## Weekly Tests Stage 2B — feature branch only (2026-12-17)
+- Implementation prepared on `feature/weekly-tests-stage2b`; production `main` is unchanged.
+- Monday–Sunday selected-week filtering, teacher subject selection, permanent subject snapshots, per-subject maximum marks, editable marks, blank-as-unentered behavior, atomic result saving, comparison verdicts, and student-report integration are implemented in the feature branch.
+- Database migration: `supabase/migrations/014_weekly_tests_stage2b.sql` (not applied to production).
+- Verification guide: `docs/weekly-tests-stage2b.md`.
+- Build and live workflow testing remain pending; do not merge or deploy until migration and checklist testing are complete.
