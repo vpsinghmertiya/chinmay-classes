@@ -30,7 +30,7 @@ This migration has **not** been applied to production. Do not deploy the applica
 ## Local verification
 From PowerShell:
 ```powershell
-Set-Location "F:\\try chin in free"
+Set-Location "F:\try chin in free"
 git fetch origin
 git switch feature/weekly-tests-stage2b
 git pull origin feature/weekly-tests-stage2b
