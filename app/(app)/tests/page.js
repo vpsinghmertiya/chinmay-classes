@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayIST } from "@/lib/dates";
 import { generateWeeklyTest } from "./actions";
+import SubmitButton from "@/components/SubmitButton";
 
 function weekBounds(dateStr) {
   const start = new Date(dateStr + "T00:00:00Z");
@@ -10,7 +11,6 @@ function weekBounds(dateStr) {
   start.setUTCDate(start.getUTCDate() + 6);
   return { week_start, week_end: start.toISOString().slice(0, 10) };
 }
-import SubmitButton from "@/components/SubmitButton";
 
 function isDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
