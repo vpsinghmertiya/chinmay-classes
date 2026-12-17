@@ -122,9 +122,9 @@ begin
 
     if not exists (
       select 1
-      from jsonb_array_elements(v_test.subject_snapshot) old_subject
-      where old_subject->>'subject_id' = v_subject_id::text
-        and old_subject->>'name' = v_subject->>'name'
+      from jsonb_array_elements(v_test.subject_snapshot) as old_subject(value)
+      where old_subject.value->>'subject_id' = v_subject_id::text
+        and old_subject.value->>'name' = v_subject->>'name'
     ) then
       raise exception 'Subject snapshot mismatch';
     end if;
