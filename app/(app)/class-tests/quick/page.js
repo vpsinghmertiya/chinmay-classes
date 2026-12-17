@@ -1,7 +1,8 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { quickMarksEntry } from "../actions";
+import { todayIST } from "@/lib/dates";
 import SubmitButton from "@/components/SubmitButton";
 
 export default async function QuickMarksEntry({ searchParams }) {
@@ -23,9 +24,11 @@ export default async function QuickMarksEntry({ searchParams }) {
     const { data: students } = await supabase.from("students")
       .select("id,name").eq("class_id", classId).eq("active", true).order("name");
 
-    const { data: existing } = await supabase.from("class_test_marks")
-      .select("student_id,marks_obtained")
-      .eq("worksheet_id", searchParams?.worksheetId || "");
+    const { data: existing } = searchParams?.worksheetId
+      ? await supabase.from("class_test_marks")
+          .select("student_id,marks_obtained")
+          .eq("worksheet_id", searchParams.worksheetId)
+      : { data: [] };
 
     const existingMarks = Object.fromEntries((existing || []).map((m) => [m.student_id, m.marks_obtained]));
 
@@ -33,7 +36,7 @@ export default async function QuickMarksEntry({ searchParams }) {
       <div className="quick-marks-page">
         <p className="noprint">
           <Link href={`/class-tests?class=${cls.id}&subject=${sub.id}`}>
-            ← Back to class tests
+            â† Back to class tests
           </Link>
         </p>
 
@@ -50,7 +53,20 @@ export default async function QuickMarksEntry({ searchParams }) {
 
       <main className="report-page">
         <div className="report-section">
-          <h2>Enter Marks Per Student</h2>
+          {searchParams?.saved === "1" && (
+  <div role="status" style={{
+    padding: "12px 16px",
+    marginBottom: "16px",
+    border: "1px solid #16a34a",
+    borderRadius: "8px",
+    background: "#f0fdf4",
+    color: "#166534",
+    fontWeight: 600
+  }}>
+    ✓ Marks saved successfully!
+  </div>
+)}
+<h2>Enter Marks Per Student</h2>
           <p className="text-muted">
             Enter obtained marks for each student (out of {totalMarks}). Leave blank if absent.
           </p>
@@ -66,6 +82,10 @@ export default async function QuickMarksEntry({ searchParams }) {
             </div>
           ) : (
             <form action={quickMarksEntry.bind(null, searchParams?.worksheetId || "")}>
+              <input type="hidden" name="class_id" value={cls.id} />
+              <input type="hidden" name="subject_id" value={sub.id} />
+              <input type="hidden" name="total_marks" defaultValue={totalMarks} />
+              <input type="hidden" name="date" defaultValue={date} />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 {(students || []).map((s) => (
                   <div key={s.id} style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', background: 'var(--surface-hover)', border: '1px solid var(--border)', display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
@@ -73,7 +93,7 @@ export default async function QuickMarksEntry({ searchParams }) {
                     <input
                       type="number"
                       name={`m_${s.id}`}
-                      placeholder="—"
+                      placeholder="â€”"
                       min="0"
                       max={totalMarks}
                       step="any"
@@ -86,7 +106,7 @@ export default async function QuickMarksEntry({ searchParams }) {
               </div>
 
               <div style={{ marginTop: 'var(--space-4)', display: 'flex', justifyContent: 'flex-end' }}>
-                <SubmitButton pendingText="Saving marks…" className="btn btn--primary btn--lg">
+                <SubmitButton pendingText="Saving marksâ€¦" className="btn btn--primary btn--lg">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: 'var(--space-2)' }}>
                     <path d="M22 11.08V12a10 10 0 0 1-5.93-9.14"/>
                     <polyline points="22 4 12 14.01 9 11.01"/>
@@ -140,11 +160,11 @@ export default async function QuickMarksEntry({ searchParams }) {
             <div className="form-row" style={{ alignItems: 'end', gap: 'var(--space-4)' }}>
               <div className="form-group" style={{ minWidth: 180, marginBottom: 0 }}>
                 <label htmlFor="total" className="form-label">Total Marks</label>
-                <input type="number" id="total" name="totalMarks" min="1" step="1" value={totalMarks} className="form-input" style={{ paddingTop: '14px', paddingBottom: '14px' }} />
+                <input type="number" id="total" name="totalMarks" min="1" step="1" defaultValue={totalMarks} className="form-input" style={{ paddingTop: '14px', paddingBottom: '14px' }} />
               </div>
               <div className="form-group" style={{ minWidth: 180, marginBottom: 0 }}>
                 <label htmlFor="date" className="form-label">Date</label>
-                <input type="date" id="date" name="date" value={date} className="form-input" style={{ paddingTop: '14px', paddingBottom: '14px' }} />
+                <input type="date" id="date" name="date" defaultValue={date} className="form-input" style={{ paddingTop: '14px', paddingBottom: '14px' }} />
               </div>
             </div>
 
@@ -157,3 +177,4 @@ export default async function QuickMarksEntry({ searchParams }) {
     </div>
   );
 }
+

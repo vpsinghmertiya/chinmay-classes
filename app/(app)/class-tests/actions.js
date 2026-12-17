@@ -151,14 +151,28 @@ export async function deleteGroupTest(worksheetId) {
 // formData should have: class_id, subject_id, date, total_marks, and inputs m_{studentId}
 export async function quickMarksEntry(worksheetId, formData) {
   const supabase = createClient();
-  const back = `/class-tests/${worksheetId}`;
-
   const classId = Number(formData.get("class_id"));
   const subjectId = String(formData.get("subject_id") || "");
-  const totalMarks = Math.max(1, Number(formData.get("total_marks") || "10"));
+  const totalMarks = Number(formData.get("total_marks") || "10");
   const date = String(formData.get("date") || "") || todayIST();
 
-  if (!classId || !subjectId) redirect(back + "&error=" + encodeURIComponent("Choose a class and subject"));
+  const query = new URLSearchParams({
+    classId: String(classId || ""),
+    subjectId,
+    totalMarks: String(totalMarks || 10),
+    date,
+  });
+  const back = `/class-tests/quick?${query.toString()}`;
+
+  if (!Number.isInteger(classId) || classId < 0 || !subjectId) {
+    redirect(back + "&error=" + encodeURIComponent("Choose a valid class and subject"));
+  }
+  if (!Number.isInteger(totalMarks) || totalMarks <= 0 || totalMarks > 32767) {
+    redirect(back + "&error=" + encodeURIComponent("Total marks must be a positive whole number"));
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    redirect(back + "&error=" + encodeURIComponent("Choose a valid test date"));
+  }
 
   const [{ data: cls }, { data: sub }] = await Promise.all([
     supabase.from("classes").select("id,name").eq("id", classId).single(),
@@ -166,35 +180,74 @@ export async function quickMarksEntry(worksheetId, formData) {
   ]);
   if (!cls || !sub) redirect(back + "&error=" + encodeURIComponent("Class or subject not found"));
 
-  // Get all active students in this class
-  const { data: students } = await supabase.from("students")
+  const { data: students, error: studentsError } = await supabase.from("students")
     .select("id,name").eq("class_id", classId).eq("active", true).order("name");
+  if (studentsError) redirect(back + "&error=" + encodeURIComponent(studentsError.message));
   if (!students?.length) redirect(back + "&error=" + encodeURIComponent("No active students in this class"));
 
-  // Collect marks for each student
-  const rows = [];
-  for (const s of students) {
-    const raw = String(formData.get(`m_${s.id}`) || "").trim();
-    const obtained = raw === "" ? null : Number(raw);
-    if (obtained !== null && obtained >= 0) {
-      rows.push({ worksheet_id: worksheetId, student_id: s.id, marks_obtained: obtained, marks_total: totalMarks });
+  const validatedMarks = [];
+  const blankStudentIds = [];
+  for (const student of students) {
+    const raw = String(formData.get(`m_${student.id}`) ?? "").trim();
+    if (raw === "") {
+      blankStudentIds.push(student.id);
+      continue;
     }
+    const obtained = Number(raw);
+    if (!Number.isFinite(obtained) || obtained < 0 || obtained > totalMarks) {
+      const keepWorksheet = worksheetId ? "&worksheetId=" + encodeURIComponent(worksheetId) : "";
+      redirect(back + keepWorksheet + "&error=" + encodeURIComponent(`Marks for ${student.name} must be between 0 and ${totalMarks}`));
+    }
+    validatedMarks.push({ student_id: student.id, marks_obtained: obtained, marks_total: totalMarks });
   }
 
-  // Upsert: delete old records for this worksheet, insert new ones
-  if (rows.length > 0) {
-    // Delete old
-    await supabase.from("class_test_marks").delete().eq("worksheet_id", worksheetId);
-    // Insert new
-    const { error } = await supabase.from("class_test_marks").insert(
-      rows.map((r) => ({ worksheet_id: r.worksheet_id, student_id: r.student_id, marks_obtained: r.marks_obtained, marks_total: r.marks_total }))
-    );
-    if (error) redirect(back + "?error=" + encodeURIComponent(error.message));
+  let targetWorksheetId = worksheetId;
+  if (targetWorksheetId) {
+    const { data: worksheet, error: worksheetError } = await supabase.from("worksheets")
+      .select("id,student_id,subject_id,worksheet_date,total_marks,mode,title")
+      .eq("id", targetWorksheetId).maybeSingle();
+    if (worksheetError || !worksheet || worksheet.student_id !== null || worksheet.subject_id !== subjectId || worksheet.worksheet_date !== date || Number(worksheet.total_marks) !== totalMarks || worksheet.mode !== "manual") {
+      redirect(back + "&error=" + encodeURIComponent("Quick Marks record was not found or its details do not match. Please start a new entry."));
+    }
+  } else {
+    const title = `Quick Marks — ${cls.name} · ${sub.name}`;
+    const { data: worksheet, error: worksheetError } = await supabase.from("worksheets").insert({
+      student_id: null,
+      subject_id: subjectId,
+      topic_id: null,
+      kind: "weekly_test",
+      title,
+      worksheet_date: date,
+      status: "assigned",
+      mode: "manual",
+      difficulty: 1,
+      total_marks: totalMarks,
+    }).select("id").single();
+    if (worksheetError || !worksheet) {
+      redirect(back + "&error=" + encodeURIComponent(worksheetError?.message || "Could not create Quick Marks record"));
+    }
+    targetWorksheetId = worksheet.id;
+  }
+
+  const rows = validatedMarks.map((row) => ({ ...row, worksheet_id: targetWorksheetId }));
+
+  if (rows.length) {
+    const { error: saveError } = await supabase.from("class_test_marks").upsert(rows, { onConflict: "worksheet_id,student_id" });
+    if (saveError) redirect(back + "&worksheetId=" + encodeURIComponent(targetWorksheetId) + "&error=" + encodeURIComponent(saveError.message));
+  }
+
+  for (const studentId of blankStudentIds) {
+    const { error: clearError } = await supabase.from("class_test_marks")
+      .delete().eq("worksheet_id", targetWorksheetId).eq("student_id", studentId);
+    if (clearError) redirect(back + "&worksheetId=" + encodeURIComponent(targetWorksheetId) + "&error=" + encodeURIComponent(clearError.message));
   }
 
   revalidatePath("/class-tests");
-  revalidatePath(`/students`);
-  redirect(back + "?saved=1");
+  revalidatePath("/class-tests/quick");
+  revalidatePath("/");
+  for (const student of students) revalidatePath(`/students/${student.id}/report`);
+
+  redirect(back + "&worksheetId=" + encodeURIComponent(targetWorksheetId) + "&saved=1");
 }
 
 // Save marks for a group test: one number per student (obtained out of worksheet's total_marks).
