@@ -139,6 +139,7 @@ export default async function Report({ params, searchParams }) {
     return { name, count: rows.length, obtained, total, percentage: total ? percent(obtained, total) : null };
   }).filter((row) => row.count > 0);
   const weeklyOnlyRows = testRows.filter((row) => row.type === "Weekly test");
+  const classTestRows = testRows.filter((row) => row.type !== "Weekly test");
   const weeklyObtained = weeklyOnlyRows.reduce((a, row) => a + row.obtained, 0);
   const weeklyPossible = weeklyOnlyRows.reduce((a, row) => a + row.total, 0);
   const weeklyCombinedPercentage = weeklyPossible > 0 ? percent(weeklyObtained, weeklyPossible) : null;
@@ -256,6 +257,49 @@ export default async function Report({ params, searchParams }) {
               </div>
             </div>
           )}
+
+          {/* Class Test Results */}
+          <div className="card" style={{ marginTop: "var(--space-4)" }}>
+            <div className="card-header">
+              <h3>Class Test Results</h3>
+            </div>
+            <div style={{ padding: "var(--space-4)" }}>
+              {classTestRows.length === 0 ? (
+                <p>No class test marks recorded yet.</p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                  {classTestRows.map((row) => (
+                    <div key={row.id} style={{
+                      padding: "var(--space-3)",
+                      borderRadius: "var(--radius-md)",
+                      background: "var(--surface-hover)",
+                      border: "1px solid var(--border)"
+                    }}>
+                      <div style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: "var(--space-2)",
+                        flexWrap: "wrap"
+                      }}>
+                        <strong>{row.title}</strong>
+                        <strong>{row.percentage}%</strong>
+                      </div>
+                      <p style={{ margin: "var(--space-1) 0", color: "var(--text-muted)" }}>
+                        {row.subject} - {row.type}
+                      </p>
+                      <p style={{ margin: 0 }}>
+                        Marks: {row.obtained} / {row.total}
+                      </p>
+                      <p style={{ margin: "var(--space-1) 0 0", fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                        Date: {formatDate(row.date)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* Verdict display */}
           {searchParams?.verdict && (
