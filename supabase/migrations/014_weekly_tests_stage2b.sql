@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Stage 2B: reliable weekly-test subject snapshots and atomic mark editing.
 -- Non-destructive: existing weekly tests/results are retained and snapshots are backfilled.
 
@@ -91,7 +93,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  if jsonb_typeof(p_subjects) <> 'array' or jsonb_typeof(p_results) <> 'array' then
+  if jsonb_typeof(p_subjects) is distinct from 'array'
+     or jsonb_typeof(p_results) is distinct from 'array' then
     raise exception 'Invalid weekly-test payload';
   end if;
 
@@ -187,3 +190,5 @@ $$;
 revoke all on function public.save_weekly_test_marks(uuid, jsonb, jsonb, text, text) from public;
 revoke all on function public.save_weekly_test_marks(uuid, jsonb, jsonb, text, text) from anon;
 grant execute on function public.save_weekly_test_marks(uuid, jsonb, jsonb, text, text) to authenticated;
+
+COMMIT;

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { deleteWeeklyTest, saveWeeklyTestMarks } from "../../actions";
 import SubmitButton from "@/components/SubmitButton";
+import ConfirmDeleteButton from "@/components/ConfirmDeleteButton";
 
 export default async function MarkTest({ params, searchParams }) {
   const supabase = createClient();
@@ -12,8 +13,11 @@ export default async function MarkTest({ params, searchParams }) {
   if (error || !test) notFound();
 
   const subjects = Array.isArray(test.subject_snapshot) ? test.subject_snapshot : [];
-  const { data: savedResults } = await supabase.from("test_results")
+  const { data: savedResults, error: resultsError } = await supabase.from("test_results")
     .select("id,subject_id,marks_obtained,marks_total").eq("weekly_test_id", test.id);
+  if (resultsError) {
+    throw new Error("Could not load saved weekly-test marks. Please refresh and try again.");
+  }
   const resultBySubject = Object.fromEntries((savedResults || []).map((row) => [row.subject_id, row]));
 
   return (
@@ -66,7 +70,7 @@ export default async function MarkTest({ params, searchParams }) {
                       <div className="form-group" style={{ marginBottom: 0 }}>
                         <label className="form-label" htmlFor={`obt_${sid}`}>Marks obtained</label>
                         <input id={`obt_${sid}`} name={`obt_${sid}`} type="number" min="0" step="any"
-                          max={Number(subject.max_marks || 100)} defaultValue={saved ? saved.marks_obtained : ""}
+                          defaultValue={saved ? saved.marks_obtained : ""}
                           placeholder="Not entered" className="form-input" />
                       </div>
                       <div className="form-group" style={{ marginBottom: 0 }}>
@@ -108,20 +112,21 @@ export default async function MarkTest({ params, searchParams }) {
         </div>
       )}
 
-      {savedResults?.length > 0 && (
-        <div className="card">
+      {savedResults.length > 0 && (
+        <div className="card" style={{ marginBottom: "var(--space-5)" }}>
           <div className="card-header"><h2 className="card-title">Saved results</h2></div>
           <p className="text-muted" style={{ marginTop: 0 }}>
             Leave an obtained-marks field blank and save to clear that subject's result. Blank subjects are excluded from averages and comparisons; they are never treated as zero.
           </p>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
-            <span>{savedResults.length} subject result(s) currently saved.</span>
-            <form action={deleteWeeklyTest.bind(null, test.id)}>
-              <button type="submit" className="btn btn--outline btn--sm">Delete this weekly test</button>
-            </form>
-          </div>
+          <p>{savedResults.length} subject result(s) currently saved.</p>
         </div>
       )}
+
+      <div className="card">
+        <div className="card-header"><h2 className="card-title">Manage weekly test</h2></div>
+        <p className="text-muted">Deleting this test permanently removes its saved subject marks too.</p>
+        <ConfirmDeleteButton action={deleteWeeklyTest.bind(null, test.id)} />
+      </div>
     </>
   );
 }

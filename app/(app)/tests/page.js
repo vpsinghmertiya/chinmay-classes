@@ -39,6 +39,7 @@ export default async function Tests({ searchParams }) {
 
   let subjectOptions = [];
   let existingTest = null;
+  let existingTestHasResults = false;
   let selectedStudent = null;
   let loadError = "";
 
@@ -54,6 +55,17 @@ export default async function Tests({ searchParams }) {
 
     selectedStudent = student || null;
     existingTest = existing || null;
+
+    if (existingTest && (!Array.isArray(existingTest.subject_snapshot) || existingTest.subject_snapshot.length === 0)) {
+      const { data: legacyRows, error: legacyResultsError } = await supabase.from("test_results")
+        .select("id").eq("weekly_test_id", existingTest.id).limit(1);
+
+      if (legacyResultsError) {
+        loadError = "Could not verify older test marks. Please refresh and retry.";
+      } else {
+        existingTestHasResults = (legacyRows || []).length > 0;
+      }
+    }
     if (assignedError || learningError || existingError) loadError = "Could not load the student's subject information. Please refresh.";
     if (student) {
       const assignedIds = new Set((assigned || []).map((r) => r.subject_id).filter(Boolean));
@@ -113,13 +125,23 @@ export default async function Tests({ searchParams }) {
           <div className="card-header"><h2 className="card-title">2. Choose subjects</h2></div>
           {loadError && <div className="alert alert--danger">{loadError}</div>}
           {!selectedStudent && !loadError && <div className="alert alert--warning">Student not found or inactive.</div>}
-          {existingTest && (
+          {existingTest && Array.isArray(existingTest.subject_snapshot) && existingTest.subject_snapshot.length > 0 && (
             <div className="alert alert--success">
               A weekly test already exists for this student and week.{" "}
               <Link href={`/tests/${existingTest.id}/mark`}>Open and edit that test</Link>.
             </div>
           )}
-          {!existingTest && selectedStudent && !loadError && (
+          {existingTest && (!Array.isArray(existingTest.subject_snapshot) || existingTest.subject_snapshot.length === 0) && existingTestHasResults && (
+            <div className="alert alert--warning">
+              This older test contains saved marks but has no subject snapshot. Its records are protected and need manual review. No changes have been made.
+            </div>
+          )}
+          {existingTest && (!Array.isArray(existingTest.subject_snapshot) || existingTest.subject_snapshot.length === 0) && !existingTestHasResults && !loadError && (
+            <div className="alert alert--warning">
+              This older test has no saved subjects or marks. Select subjects below to initialize the existing test while preserving its ID and week.
+            </div>
+          )}
+          {(!existingTest || ((!Array.isArray(existingTest.subject_snapshot) || existingTest.subject_snapshot.length === 0) && !existingTestHasResults)) && selectedStudent && !loadError && (
             <>
               <p className="text-muted" style={{ marginBottom: "var(--space-4)" }}>
                 Subjects studied during this Monday–Sunday week are suggested and preselected. You make the final selection. Assigned subjects can also be added.
@@ -146,7 +168,7 @@ export default async function Tests({ searchParams }) {
                     ))}
                   </div>
                   <SubmitButton pendingText="Creating weekly test…" className="btn btn--primary btn--lg">
-                    Create weekly test
+                    {existingTest ? "Initialize existing weekly test" : "Create weekly test"}
                   </SubmitButton>
                 </form>
               )}

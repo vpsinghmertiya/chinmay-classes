@@ -66,9 +66,35 @@ export async function generateWeeklyTest(formData) {
   }));
 
   const { data: existing, error: existingError } = await supabase.from("weekly_tests")
-    .select("id").eq("student_id", studentId).eq("week_end", bounds.week_end).maybeSingle();
+    .select("id,subject_snapshot").eq("student_id", studentId).eq("week_end", bounds.week_end).maybeSingle();
   if (existingError) fail(back, "Could not check for an existing weekly test.");
-  if (existing) redirect(`/tests/${existing.id}/mark`);
+
+  if (existing) {
+    const existingSnapshot = Array.isArray(existing.subject_snapshot) ? existing.subject_snapshot : [];
+
+    if (existingSnapshot.length > 0) {
+      redirect(`/tests/${existing.id}/mark`);
+    }
+
+    const { data: savedRows, error: savedRowsError } = await supabase.from("test_results")
+      .select("id").eq("weekly_test_id", existing.id).limit(1);
+
+    if (savedRowsError) fail(back, "Could not verify existing marks. Please retry.");
+    if (savedRows && savedRows.length > 0) {
+      fail(back, "This older test has saved marks but no subject snapshot. Its records are protected and need manual review.");
+    }
+
+    const { error: snapshotError } = await supabase.from("weekly_tests")
+      .update({ subject_snapshot: snapshot })
+      .eq("id", existing.id);
+
+    if (snapshotError) fail(back, "Could not initialize the existing test. Please retry.");
+
+    revalidatePath("/tests");
+    revalidatePath(`/tests/${existing.id}/mark`);
+    revalidatePath(`/students/${studentId}/report`);
+    redirect(`/tests/${existing.id}/mark`);
+  }
 
   const { data: wt, error: insertError } = await supabase.from("weekly_tests").insert({
     student_id: studentId,
@@ -112,9 +138,17 @@ function buildVerdict(currentResults, previousTests) {
 
     let previous = null;
     for (const test of previousTests || []) {
-      previous = (test.test_results || []).find((r) => r.subject_id === current.subject_id);
-      if (previous && Number(previous.marks_total) > 0) break;
-      previous = null;
+      previous = (test.test_results || []).find((r) => {
+        if (r.subject_id !== current.subject_id) return false;
+        const obtained = Number(r.marks_obtained);
+        const total = Number(r.marks_total);
+        return Number.isFinite(obtained) &&
+          Number.isFinite(total) &&
+          total > 0 &&
+          obtained >= 0 &&
+          obtained <= total;
+      });
+      if (previous) break;
     }
 
     if (!previous) continue;
@@ -182,7 +216,7 @@ export async function saveWeeklyTestMarks(weeklyTestId, formData) {
     .eq("student_id", wt.student_id)
     .lt("week_end", wt.week_end)
     .order("week_end", { ascending: false })
-    .limit(20);
+    .limit(1000);
   if (previousError) fail(back, "Could not compare previous weekly results. Please retry.");
 
   const verdict = buildVerdict(currentForVerdict, previousTests || []);
