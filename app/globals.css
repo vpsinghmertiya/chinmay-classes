@@ -1214,3 +1214,37 @@ h4 { font-size: 1rem; }
   .app-header__brand { font-size: .94rem; gap: 8px; }
   .app-header__brand img { width: 34px; height: 34px; }
 }
+
+/* ===== ACADEMIC GROWTH ===== */
+.growth-page { display: flex; flex-direction: column; gap: var(--space-4); }
+.growth-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+.growth-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.growth-summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-4); display: flex; flex-direction: column; gap: 5px; }
+.growth-summary-card span { color: var(--text-muted); font-size: .82rem; }
+.growth-summary-card strong { color: var(--text); font-size: 1.65rem; }
+.growth-info h2 { font-size: 1rem; margin-bottom: var(--space-2); }
+.growth-info p { color: var(--text-muted); font-size: .88rem; margin: 6px 0; }
+.growth-category-counts { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-3); font-size: .85rem; }
+.growth-table-wrap { width: 100%; overflow-x: auto; }
+.growth-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.growth-table th, .growth-table td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.growth-table th { color: var(--text-muted); font-size: .75rem; font-weight: 600; }
+.growth-status { display: inline-flex; border-radius: 99px; padding: 4px 9px; font-size: .76rem; font-weight: 600; white-space: nowrap; }
+.growth-attention li { margin: 8px 0; }
+.growth-footnote { color: var(--text-muted); font-size: .78rem; margin: 0; }
+@media (max-width: 700px) {
+  .growth-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .growth-table { min-width: 720px; }
+}
+
+.growth-date-warning {
+  color: #92400e;
+  background: #fffaeb;
+  border: 1px solid #fedf89;
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  font-size: .86rem;
+}
+.growth-empty { padding: var(--space-4); color: var(--text-muted); }
+.growth-report .card { margin-bottom: var(--space-4); }
+.growth-report .growth-footnote { padding: 0 var(--space-4) var(--space-3); }

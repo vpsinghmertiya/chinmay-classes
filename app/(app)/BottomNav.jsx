@@ -19,6 +19,7 @@ const MORE_ITEMS = [
   { href: "/class-tests", label: "Class Tests" },
   { href: "/expenses", label: "Expenses" },
   { href: "/reports", label: "Reports" },
+  { href: "/academic-growth", label: "Academic Growth" },
   { href: "/settings", label: "Settings" },
 ];
 
@@ -48,6 +49,7 @@ const ITEM_ICONS = {
   "/class-tests": "clipboard-list",
   "/expenses": "receipt",
   "/reports": "bar-chart-2",
+  "/academic-growth": "bar-chart-2",
   "/settings": "settings",
 };
 

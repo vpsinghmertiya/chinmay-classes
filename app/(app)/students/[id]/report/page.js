@@ -82,9 +82,10 @@ export default async function Report({ params, searchParams }) {
     const snapshot = Array.isArray(test.subject_snapshot) ? test.subject_snapshot : [];
     const snapshotNames = Object.fromEntries(snapshot.map((subject) => [subject.subject_id, subject.name]));
     for (const result of test.test_results || []) {
+      if (result.marks_obtained == null || result.marks_obtained === "" || result.marks_total == null || result.marks_total === "") continue;
       const obtained = Number(result.marks_obtained);
       const total = Number(result.marks_total);
-      if (!Number.isFinite(obtained) || !Number.isFinite(total) || total <= 0) continue;
+      if (!Number.isFinite(obtained) || !Number.isFinite(total) || obtained < 0 || total <= 0) continue;
       const subjectName = snapshotNames[result.subject_id] || result.subjects?.name || "Subject";
       testRows.push({
         id: `weekly-${test.id}-${result.subject_id}`,
@@ -113,9 +114,10 @@ export default async function Report({ params, searchParams }) {
   }
   for (const mark of classMarks || []) {
     const worksheet = worksheetById[mark.worksheet_id];
-    const obtained = Number(mark.marks_obtained || 0);
-    const total = Number(mark.marks_total || 0);
-    if (!worksheet || total <= 0) continue;
+    if (mark.marks_obtained == null || mark.marks_obtained === "" || mark.marks_total == null || mark.marks_total === "") continue;
+    const obtained = Number(mark.marks_obtained);
+    const total = Number(mark.marks_total);
+    if (!worksheet || !Number.isFinite(obtained) || !Number.isFinite(total) || obtained < 0 || total <= 0) continue;
     testRows.push({
       id: `class-${mark.worksheet_id}`,
       date: worksheet.worksheet_date,
@@ -154,6 +156,111 @@ export default async function Report({ params, searchParams }) {
     value: row.percentage,
   }));
 
+
+  // Academic Growth Analysis: Class Assessment and Weekly Assessment remain separate.
+  const growthRows = testRows.map((row) => ({
+    ...row,
+    category: row.type === "Weekly test" ? "Weekly Assessment" : "Class Assessment",
+    exactPercentage: (100 * row.obtained) / row.total,
+  }));
+
+  function calculateGrowthTrend(rows) {
+    const sorted = [...rows].sort((a, b) =>
+      (a.date || "").localeCompare(b.date || "") ||
+      (a.title || "").localeCompare(b.title || "") ||
+      (a.id || "").localeCompare(b.id || "")
+    );
+
+    if (sorted.length < 4) {
+      return {
+        status: "Building baseline",
+        previousAverage: null,
+        latestAverage: null,
+        change: null,
+        count: sorted.length,
+      };
+    }
+
+    const previous = sorted.slice(-4, -2);
+    const latest = sorted.slice(-2);
+
+    const avg = (items) =>
+      items.reduce((sum, row) => sum + row.exactPercentage, 0) / items.length;
+
+    const previousAverage = avg(previous);
+    const latestAverage = avg(latest);
+    const change = latestAverage - previousAverage;
+
+    let status = "Stable";
+    if (change >= 5) status = "Improving";
+    else if (change <= -5) status = "Declining";
+
+    return {
+      status,
+      previousAverage,
+      latestAverage,
+      change,
+      count: sorted.length,
+    };
+  }
+
+  const growthGroupMap = new Map();
+
+  for (const row of growthRows) {
+    const key = row.category + "::" + row.subject;
+    if (!growthGroupMap.has(key)) {
+      growthGroupMap.set(key, {
+        category: row.category,
+        subject: row.subject,
+        rows: [],
+      });
+    }
+    growthGroupMap.get(key).rows.push(row);
+  }
+
+  const growthGroups = [...growthGroupMap.values()]
+    .map((group) => ({
+      ...group,
+      ...calculateGrowthTrend(group.rows),
+    }))
+    .sort((a, b) =>
+      a.category.localeCompare(b.category) ||
+      a.subject.localeCompare(b.subject)
+    );
+
+  const evaluatedGrowth = growthGroups.filter(
+    (group) => group.status !== "Building baseline"
+  );
+  const hasBaseline = growthGroups.some(
+    (group) => group.status === "Building baseline"
+  );
+
+  let overallGrowthStatus = "Building baseline";
+
+  if (evaluatedGrowth.length > 0) {
+    const statuses = [...new Set(evaluatedGrowth.map((group) => group.status))];
+    overallGrowthStatus =
+      hasBaseline || statuses.length > 1 ? "Mixed" : statuses[0];
+  }
+
+  const growthHistory = [...growthRows].sort((a, b) =>
+    (b.date || "").localeCompare(a.date || "") ||
+    (b.title || "").localeCompare(a.title || "")
+  );
+
+  const futureGrowthCount = growthRows.filter(
+    (row) => row.date && row.date > today
+  ).length;
+
+  const growthTopicRows = subjectRows.flatMap(({ sub, topics }) =>
+    topics.map((topic) => ({
+      subject: sub.name,
+      topic: topic.name,
+      status: progress[topic.id]?.status || "not_started",
+      label: STATUS_LABEL[progress[topic.id]?.status] || "Not started",
+    }))
+  ).filter((row) => row.label !== "Not started");
+
   // Determine which tab to show
   const tab = searchParams?.tab || "weekly";
 
@@ -177,6 +284,8 @@ export default async function Report({ params, searchParams }) {
           href={`/students/${s.id}/report?tab=weekly`}>Weekly</Link>
         <Link className={tab === "monthly" ? "btn btn--primary" : "btn btn--secondary"}
           href={`/students/${s.id}/report?tab=monthly`}>Monthly</Link>
+        <Link className={tab === "growth" ? "btn btn--primary" : "btn btn--secondary"}
+          href={`/students/${s.id}/report?tab=growth`}>Growth</Link>
       </div>
 
       {/* Weekly Tab Content */}
@@ -350,6 +459,152 @@ export default async function Report({ params, searchParams }) {
                 "Good consistent progress this month — maintain current effort" (example template)
               </p>
             </div>
+          </div>
+        </section>
+)}
+
+      {/* Academic Growth Tab Content */}
+      {tab === "growth" && (
+        <section className="report-section growth-report">
+          <h2>Academic Growth Analysis</h2>
+          <p className="text-muted">
+            Performance trends are calculated separately for each subject and assessment category.
+          </p>
+
+          <div className="card" style={{ marginBottom: "var(--space-4)" }}>
+            <div className="card-header">
+              <h3>Overall Growth Status</h3>
+            </div>
+            <div style={{ padding: "var(--space-4)" }}>
+              <strong>{overallGrowthStatus}</strong>
+              <p className="text-muted" style={{ marginBottom: 0 }}>
+                Based on comparable assessment results. At least four results are needed for a trend.
+              </p>
+            </div>
+          </div>
+
+          {futureGrowthCount > 0 && (
+            <div className="growth-date-warning" style={{ marginBottom: "var(--space-4)" }}>
+              Review {futureGrowthCount} assessment record(s) dated in the future. They are included in this analysis.
+            </div>
+          )}
+
+          <div className="card" style={{ marginBottom: "var(--space-4)" }}>
+            <div className="card-header">
+              <h3>Subject-wise Growth Trends</h3>
+            </div>
+            <div className="growth-table-wrap">
+              {growthGroups.length === 0 ? (
+                <p className="growth-empty">No assessment marks recorded yet.</p>
+              ) : (
+                <table className="growth-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>Subject</th>
+                      <th>Previous 2 Avg.</th>
+                      <th>Latest 2 Avg.</th>
+                      <th>Change</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {growthGroups.map((group) => (
+                      <tr key={group.category + group.subject}>
+                        <td>{group.category}</td>
+                        <td>{group.subject}</td>
+                        <td>{group.previousAverage == null ? "?" : group.previousAverage.toFixed(1) + "%"}</td>
+                        <td>{group.latestAverage == null ? "?" : group.latestAverage.toFixed(1) + "%"}</td>
+                        <td>
+                          {group.change == null
+                            ? "?"
+                            : (group.change > 0 ? "+" : "") + group.change.toFixed(1) + " pp"}
+                        </td>
+                        <td>
+                          <span className="growth-status">{group.status}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <p className="growth-footnote">
+              Each assessment percentage is compared equally. Improving: +5 percentage points or more;
+              Declining: -5 percentage points or less; otherwise Stable.
+            </p>
+          </div>
+
+          <div className="card" style={{ marginBottom: "var(--space-4)" }}>
+            <div className="card-header">
+              <h3>Topic Learning Progress</h3>
+            </div>
+            <div className="growth-table-wrap">
+              {growthTopicRows.length === 0 ? (
+                <p className="growth-empty">No topic progress available for currently assigned subjects.</p>
+              ) : (
+                <table className="growth-table">
+                  <thead>
+                    <tr>
+                      <th>Subject</th>
+                      <th>Topic</th>
+                      <th>Learning Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {growthTopicRows.map((row, index) => (
+                      <tr key={row.subject + row.topic + index}>
+                        <td>{row.subject}</td>
+                        <td>{row.topic}</td>
+                        <td>{row.label}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <p className="growth-footnote">
+              Topic learning status is separate from assessment performance.
+            </p>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3>Detailed Assessment History</h3>
+            </div>
+            <div className="growth-table-wrap">
+              {growthHistory.length === 0 ? (
+                <p className="growth-empty">No entered assessment marks to display.</p>
+              ) : (
+                <table className="growth-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Category</th>
+                      <th>Assessment</th>
+                      <th>Subject</th>
+                      <th>Marks</th>
+                      <th>Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {growthHistory.map((row) => (
+                      <tr key={row.id}>
+                        <td>{formatDate(row.date)}</td>
+                        <td>{row.category}</td>
+                        <td>{row.title}</td>
+                        <td>{row.subject}</td>
+                        <td>{row.obtained} / {row.total}</td>
+                        <td>{row.percentage}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <p className="growth-footnote">
+              Original assessment titles, dates and entered marks are retained. Blank marks are excluded, not counted as zero.
+            </p>
           </div>
         </section>
       )}

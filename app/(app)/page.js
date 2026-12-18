@@ -7,10 +7,10 @@ export default async function Dashboard({ searchParams }) {
   const supabase = createClient();
   const today = todayIST();
   const q = (searchParams?.q || "").trim();
-  const [{ data: students }, { data: classes }, ws, rev, ready, pend, absent, fs, fp] = await Promise.all([
+  const [{ data: students }, { data: classes }, todayWork, rev, ready, pend, absent, fs, fp] = await Promise.all([
     supabase.from("students").select("id,name,class_id,schools(name)").eq("active", true).order("name"),
     supabase.from("classes").select("*").order("sort_order"),
-    supabase.from("worksheets").select("id", { count: "exact", head: true }).eq("worksheet_date", today).neq("status", "draft"),
+    supabase.from("daily_learning_records").select("id", { count: "exact", head: true }).eq("record_date", today),
     supabase.from("student_topic_progress").select("student_id").in("status", ["needs_practice", "not_learned"]),
     supabase.from("student_topic_progress").select("student_id").eq("status", "learned"),
     supabase.from("daily_learning_records").select("id", { count: "exact", head: true }).in("status", ["assigned", "completed"]),
@@ -35,38 +35,38 @@ export default async function Dashboard({ searchParams }) {
       </div>
 
       <div className="stat-grid">
-        <div className="stat-card stat-card--primary">
+        <Link href="/students" className="stat-card stat-card--primary" style={{ textDecoration: "none" }}>
           <span className="stat-card__value">{all.length}</span>
           <span className="stat-card__label">Total students</span>
-        </div>
-        <div className="stat-card stat-card--teal">
-          <span className="stat-card__value">{ws.count ?? 0}</span>
-          <span className="stat-card__label">Worksheets today</span>
-        </div>
-        <div className="stat-card stat-card--warning">
+        </Link>
+        <Link href="/daily-learning" className="stat-card stat-card--teal" style={{ textDecoration: "none" }}>
+          <span className="stat-card__value">{todayWork.count ?? 0}</span>
+          <span className="stat-card__label">Today's Classwork</span>
+        </Link>
+        <Link href="/topics" className="stat-card stat-card--warning" style={{ textDecoration: "none" }}>
           <span className="stat-card__value">{uniq(rev)}</span>
           <span className="stat-card__label">Need revision</span>
-        </div>
-        <div className="stat-card stat-card--success">
+        </Link>
+        <Link href="/topics" className="stat-card stat-card--success" style={{ textDecoration: "none" }}>
           <span className="stat-card__value">{uniq(ready)}</span>
           <span className="stat-card__label">Mastered topics</span>
-        </div>
-        <div className="stat-card stat-card--info">
+        </Link>
+        <Link href="/daily-learning" className="stat-card stat-card--info" style={{ textDecoration: "none" }}>
           <span className="stat-card__value">{pend.count ?? 0}</span>
           <span className="stat-card__label">Pending work</span>
-        </div>
+        </Link>
         <Link href="/tests" className={`stat-card ${isSunday ? 'stat-card--success' : 'stat-card--neutral'}`} style={{ textDecoration: 'none', textAlign: 'center' }}>
           <span className="stat-card__value">{isSunday ? "Test day" : "—"}</span>
           <span className="stat-card__label">Weekly test</span>
         </Link>
-        <div className="stat-card stat-card--danger">
+        <Link href="/attendance" className="stat-card stat-card--danger" style={{ textDecoration: "none" }}>
           <span className="stat-card__value">{absent.count ?? 0}</span>
           <span className="stat-card__label">Absent today</span>
-        </div>
-        <div className="stat-card stat-card--warning">
+        </Link>
+        <Link href="/fees" className="stat-card stat-card--warning" style={{ textDecoration: "none" }}>
           <span className="stat-card__value">{feesPending}</span>
           <span className="stat-card__label">Fees pending</span>
-        </div>
+        </Link>
       </div>
 
       <div className="card" style={{ marginBottom: 'var(--space-6)' }}>
